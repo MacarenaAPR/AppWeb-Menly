@@ -1,5 +1,6 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import Menu from "../components/Menu";
+import { useCallback } from "react";
 import { useParams } from "react-router-dom";
 import ReservaForm from "../components/ReservaForm";
 import SolicitudEspecialForm from "../components/SolicitudEspecialForm";
@@ -16,6 +17,7 @@ import { GiFireBowl } from "react-icons/gi";
 import { TiShoppingCart } from "react-icons/ti";
 import { MdOutlineShoppingBag } from "react-icons/md";
 import RestaurantPageLoader from "../components/RestaurantPageLoader";
+import MaintenancePage from "../components/MaintenancePage";
 import ProductoOpcionesSelector from "../components/ProductoOpcionesSelector";
 import ProductPrice from "../components/ProductPrice";
 import {
@@ -33,6 +35,7 @@ import {
   MAX_CANTIDAD_POR_PRODUCTO,
   MENSAJE_MAX_CANTIDAD_POR_PRODUCTO,
 } from "../constants/carrito";
+import { loadEssentialResources } from "../utils/backendAvailability";
 const CLOUDINARY_BASE = import.meta.env.VITE_CLOUDINARY_BASE;
 const MENU_CACHE_TTL = 60 * 5 * 1000;
 
@@ -183,6 +186,9 @@ export default function Home() {
   const [restaurante, setRestaurante] = useState(null);
   const [categorias, setCategorias] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [retryingConnection, setRetryingConnection] = useState(false);
+  const [pageLoadError, setPageLoadError] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [selectedPromotion, setSelectedPromotion] = useState(null);
   const [selectedPromotionVariantId, setSelectedPromotionVariantId] = useState("");
@@ -218,56 +224,96 @@ export default function Home() {
   const destacadosCarouselRef = useRef(null);
   const pedidoIntentoRef = useRef({ clave: "", firma: "" });
   const pedidoEnvioEnCursoRef = useRef(false);
+  const availabilityCheckRef = useRef(false);
 
-  useEffect(() => {
-    if (!slug) {
-      setLoading(false);
-      return;
-    }
+  const loadEssentialData = useCallback(async ({ initial = false } = {}) => {
+    if (availabilityCheckRef.current || !slug) return;
 
-    const fetchData = async () => {
-      try {
-        //const cachedMenu = getCachedMenu(slug);
-        //if (cachedMenu) {
-        //  setCategorias(getCategoriasFromMenuResponse(cachedMenu));
-        //}
+    availabilityCheckRef.current = true;
+    if (initial) setLoading(true);
+    else setRetryingConnection(true);
 
-        const [dataRestaurante, dataMenu] = await Promise.all([
-          apiFetch(`/restaurantes/${slug}/?t=${Date.now()}`),
-          apiFetch(`/menu/${slug}/?t=${Date.now()}`),
-        ]);
+    try {
+      const availability = await loadEssentialResources([
+        () => apiFetch(`/restaurantes/${slug}/?t=${Date.now()}`),
+        () => apiFetch(`/menu/${slug}/?t=${Date.now()}`),
+      ]);
+      const { results } = availability;
 
-        if (
-          dataRestaurante?.estado === "inactivo" ||
-          dataMenu?.estado === "inactivo"
-        ) {
-          localStorage.removeItem(`menu_${slug}`);
-          setRestauranteInactivo(dataRestaurante?.estado === "inactivo" ? dataRestaurante : dataMenu);
-          return;
-        }
+      if (availability.type === "maintenance") {
+        setMaintenanceMode(true);
+        setPageLoadError("");
+        return;
+      }
 
-        const categoriasMenu = getCategoriasFromMenuResponse(dataMenu);
-        setRestaurante({
-          ...getRestauranteFlagsFromMenuResponse(dataMenu),
-          ...dataRestaurante,
-        });
-        setCategorias(categoriasMenu);
-        //setCachedMenu(slug, dataMenu);
-      } catch (error) {
-        const payload = error?.payload;
-        if (error?.status === 403 && payload?.estado === "inactivo") {
+      if (availability.type === "request-error") {
+        const requestError = availability.error;
+        const payload = requestError?.payload;
+
+        setMaintenanceMode(false);
+        if (requestError?.status === 403 && payload?.estado === "inactivo") {
           localStorage.removeItem(`menu_${slug}`);
           setRestauranteInactivo(payload);
+          setPageLoadError("");
         } else {
-          setError("No pudimos cargar el restaurante. Revisa tu conexion e intenta nuevamente.");
+          setPageLoadError("No pudimos encontrar la información de este restaurante.");
         }
-      } finally {
-        setLoading(false);
+        return;
       }
-    };
 
-    fetchData();
+      const [dataRestaurante, dataMenu] = results.map((result) => result.value);
+
+      if (
+        !dataRestaurante ||
+        typeof dataRestaurante !== "object" ||
+        Array.isArray(dataRestaurante) ||
+        !String(dataRestaurante?.nombre_empresa || "").trim() ||
+        !dataMenu ||
+        (typeof dataMenu !== "object" && !Array.isArray(dataMenu))
+      ) {
+        setMaintenanceMode(true);
+        setPageLoadError("");
+        return;
+      }
+
+      if (dataRestaurante?.estado === "inactivo" || dataMenu?.estado === "inactivo") {
+        localStorage.removeItem(`menu_${slug}`);
+        setRestauranteInactivo(dataRestaurante?.estado === "inactivo" ? dataRestaurante : dataMenu);
+        setMaintenanceMode(false);
+        setPageLoadError("");
+        return;
+      }
+
+      setRestaurante({
+        ...getRestauranteFlagsFromMenuResponse(dataMenu),
+        ...dataRestaurante,
+      });
+      setCategorias(getCategoriasFromMenuResponse(dataMenu));
+      setRestauranteInactivo(null);
+      setMaintenanceMode(false);
+      setPageLoadError("");
+    } finally {
+      availabilityCheckRef.current = false;
+      setLoading(false);
+      setRetryingConnection(false);
+    }
   }, [slug]);
+
+  useEffect(() => {
+    // La carga inicial sincroniza el componente con dos recursos HTTP externos.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadEssentialData({ initial: true });
+  }, [loadEssentialData]);
+
+  useEffect(() => {
+    if (!maintenanceMode) return undefined;
+
+    const retryIntervalId = window.setInterval(() => {
+      loadEssentialData();
+    }, 30000);
+
+    return () => window.clearInterval(retryIntervalId);
+  }, [loadEssentialData, maintenanceMode]);
 
   const handleClickProducto = async (id) => {
     try {
@@ -1144,6 +1190,15 @@ export default function Home() {
     return <RestaurantPageLoader logoUrl={logoOptimizado} />;
   }
 
+  if (maintenanceMode) {
+    return (
+      <MaintenancePage
+        onRetry={() => loadEssentialData()}
+        retrying={retryingConnection}
+      />
+    );
+  }
+
   if (!slug) {
     return (
       <div className="page-shell inactive-restaurant-screen">
@@ -1168,6 +1223,21 @@ export default function Home() {
             El propietario debe regularizar su suscripción para volver a activar el menú digital.
           </p>
           <small>{restauranteInactivo.detalle}</small>
+        </section>
+      </div>
+    );
+  }
+
+  if (pageLoadError) {
+    return (
+      <div className="page-shell inactive-restaurant-screen">
+        <section className="inactive-restaurant-card">
+          <span className="inactive-restaurant-kicker">Menú no disponible</span>
+          <h1>{pageLoadError}</h1>
+          <p>Comprueba que el enlace del restaurante sea correcto e intenta nuevamente.</p>
+          <button type="button" onClick={() => loadEssentialData()} disabled={retryingConnection}>
+            {retryingConnection ? "Comprobando…" : "Reintentar"}
+          </button>
         </section>
       </div>
     );
