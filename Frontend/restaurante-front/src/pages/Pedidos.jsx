@@ -155,13 +155,10 @@ export default function PedidosDashboard() {
   const [restaurante, setRestaurante] = useState(null);
   const [usuario, setUsuario] = useState(null);
   const [catalogoProductos, setCatalogoProductos] = useState([]);
-  const [tabActiva, setTabActiva] = useState("");
-  const [pedidosWhatsapp, setPedidosWhatsapp] = useState([]);
+  const [pedidosUnificados, setPedidosUnificados] = useState([]);
   const [pedidosEspeciales, setPedidosEspeciales] = useState([]);
-  const [pedidosManuales, setPedidosManuales] = useState([]);
   const [paginacionPedidos, setPaginacionPedidos] = useState({
-    menly: PAGINACION_INICIAL,
-    whatsapp: PAGINACION_INICIAL,
+    unificados: PAGINACION_INICIAL,
     especiales: PAGINACION_INICIAL,
   });
   const [metricas, setMetricas] = useState({ whatsapp: {}, especiales: {} });
@@ -199,7 +196,7 @@ export default function PedidosDashboard() {
   const pedidosWhatsappConocidosRef = useRef(null);
   const nuevoPedidoAudioRef = useRef(null);
   const paginaOcultaRef = useRef(document.hidden);
-  const paginasPedidosRef = useRef({ menly: 1, whatsapp: 1, especiales: 1 });
+  const paginasPedidosRef = useRef({ unificados: 1, especiales: 1 });
   const pedidoQueryTipo = normalizarTipoPedido(searchParams.get("tipo"));
   const pedidoQueryId = searchParams.get("pedido");
 
@@ -221,13 +218,7 @@ export default function PedidosDashboard() {
     estadoErrorTimerRef.current = window.setTimeout(() => setEstadoError(""), 5000);
   };
 
-  const tabsDisponibles = useMemo(() => {
-    const tabs = [];
-    if (posActivo) tabs.push("menly");
-    if (whatsappActivo) tabs.push("whatsapp");
-    if (especialesActivo) tabs.push("especiales");
-    return tabs;
-  }, [posActivo, whatsappActivo, especialesActivo]);
+  const moduloPedidosActivo = posActivo || whatsappActivo || especialesActivo;
   const mainMenuData = useMemo(
     () => (restaurante ? { restaurante, usuario } : null),
     [restaurante, usuario]
@@ -267,15 +258,15 @@ export default function PedidosDashboard() {
     const paginasSolicitadas = { ...paginas };
     const solicitudes = [];
 
-    if (restauranteActual.carrito_whatsapp_activo === true) {
+    if (restauranteActual.carrito_whatsapp_activo === true || restauranteActual.pedidos_pos === true) {
       solicitudes.push({
-        tipo: "whatsapp",
-        endpoint: `/mi-restaurante/pedidos/whatsapp/?page=${paginasSolicitadas.whatsapp}&scope=turno_actual`,
+        tipo: "unificados",
+        endpoint: `/mi-restaurante/pedidos/unificados/?page=${paginasSolicitadas.unificados}&scope=turno_actual`,
       });
-      if (paginasSolicitadas.whatsapp !== 1) {
+      if (paginasSolicitadas.unificados !== 1 && restauranteActual.carrito_whatsapp_activo === true) {
         solicitudes.push({
-          tipo: "whatsappRecientes",
-          endpoint: "/mi-restaurante/pedidos/whatsapp/?page=1&scope=turno_actual",
+          tipo: "unificadosRecientes",
+          endpoint: "/mi-restaurante/pedidos/unificados/?page=1&scope=turno_actual",
         });
       }
     }
@@ -284,13 +275,6 @@ export default function PedidosDashboard() {
       solicitudes.push({
         tipo: "especiales",
         endpoint: `/mi-restaurante/pedidos/especiales/?page=${paginasSolicitadas.especiales}&scope=turno_actual`,
-      });
-    }
-
-    if (restauranteActual.pedidos_pos === true) {
-      solicitudes.push({
-        tipo: "menly",
-        endpoint: `/mi-restaurante/pedidos/manuales/?page=${paginasSolicitadas.menly}&scope=turno_actual`,
       });
     }
 
@@ -303,9 +287,8 @@ export default function PedidosDashboard() {
     );
 
     const paginaPorTipo = {
-      whatsapp: paginasSolicitadas.whatsapp,
+      unificados: paginasSolicitadas.unificados,
       especiales: paginasSolicitadas.especiales,
-      menly: paginasSolicitadas.menly,
     };
     for (const solicitud of respuestas) {
       const pagina = paginaPorTipo[solicitud.tipo];
@@ -321,23 +304,25 @@ export default function PedidosDashboard() {
     }
     const respuestasPorTipo = new Map(respuestas.map((item) => [item.tipo, item]));
 
-    if (restauranteActual.carrito_whatsapp_activo === true) {
-      const solicitudWhatsapp = respuestasPorTipo.get("whatsapp");
+    if (restauranteActual.carrito_whatsapp_activo === true || restauranteActual.pedidos_pos === true) {
+      const solicitudUnificados = respuestasPorTipo.get("unificados");
       const data = await readJsonResponse(
-        solicitudWhatsapp.response,
-        solicitudWhatsapp.endpoint,
-        "No se pudieron cargar los pedidos WhatsApp."
+        solicitudUnificados.response,
+        solicitudUnificados.endpoint,
+        "No se pudieron cargar los pedidos."
       );
-      const listaPedidosWhatsapp = normalizarListaPedidos(data);
-      const solicitudRecientes = respuestasPorTipo.get("whatsappRecientes");
+      const listaPedidos = normalizarListaPedidos(data);
+      const solicitudRecientes = respuestasPorTipo.get("unificadosRecientes");
       const dataRecientes = solicitudRecientes
         ? await readJsonResponse(
             solicitudRecientes.response,
             solicitudRecientes.endpoint,
-            "No se pudieron comprobar los pedidos WhatsApp recientes."
+            "No se pudieron comprobar los pedidos recientes."
           )
         : data;
-      const idsActuales = normalizarListaPedidos(dataRecientes).map((pedido) => String(pedido.id));
+      const idsActuales = normalizarListaPedidos(dataRecientes)
+        .filter((pedido) => pedido.tipo_origen === "whatsapp")
+        .map((pedido) => String(pedido.id));
       const storageKey = `menly:pedidos-whatsapp-conocidos:${restauranteActual.id}`;
 
       if (pedidosWhatsappConocidosRef.current === null) {
@@ -373,14 +358,14 @@ export default function PedidosDashboard() {
         // La deteccion en memoria sigue activa si el almacenamiento no esta disponible.
       }
 
-      setPedidosWhatsapp(listaPedidosWhatsapp);
+      setPedidosUnificados(listaPedidos);
       setPaginacionPedidos((actual) => ({
         ...actual,
-        whatsapp: normalizarPaginacionPedidos(data, paginasSolicitadas.whatsapp),
+        unificados: normalizarPaginacionPedidos(data, paginasSolicitadas.unificados),
       }));
     } else {
-      setPedidosWhatsapp([]);
-      setPaginacionPedidos((actual) => ({ ...actual, whatsapp: PAGINACION_INICIAL }));
+      setPedidosUnificados([]);
+      setPaginacionPedidos((actual) => ({ ...actual, unificados: PAGINACION_INICIAL }));
     }
 
     if (restauranteActual.solicitudes_especiales_activas === true) {
@@ -400,22 +385,6 @@ export default function PedidosDashboard() {
       setPaginacionPedidos((actual) => ({ ...actual, especiales: PAGINACION_INICIAL }));
     }
 
-    if (restauranteActual.pedidos_pos === true) {
-      const solicitudMenly = respuestasPorTipo.get("menly");
-      const manualesData = await readJsonResponse(
-        solicitudMenly.response,
-        solicitudMenly.endpoint,
-        "No se pudieron cargar los pedidos Menly."
-      );
-      setPedidosManuales(normalizarListaPedidos(manualesData));
-      setPaginacionPedidos((actual) => ({
-        ...actual,
-        menly: normalizarPaginacionPedidos(manualesData, paginasSolicitadas.menly),
-      }));
-    } else {
-      setPedidosManuales([]);
-      setPaginacionPedidos((actual) => ({ ...actual, menly: PAGINACION_INICIAL }));
-    }
   }, []);
 
   const cambiarPaginaPedidos = useCallback(async (tipo, pagina) => {
@@ -446,13 +415,6 @@ export default function PedidosDashboard() {
       try {
         const datosRestaurante = await cargarRestaurante();
         const restauranteActual = datosRestaurante.restaurante;
-        if (restauranteActual.pedidos_pos) {
-          setTabActiva("menly");
-        } else if (restauranteActual.carrito_whatsapp_activo) {
-          setTabActiva("whatsapp");
-        } else if (restauranteActual.solicitudes_especiales_activas) {
-          setTabActiva("especiales");
-        }
         await cargarPedidos(restauranteActual, datosRestaurante.usuario?.rol);
       } catch {
         // La pantalla conserva su estado sin insertar alertas sobre las métricas.
@@ -540,16 +502,12 @@ export default function PedidosDashboard() {
       );
       const pedidoActualizado = data.pedido;
 
-      if (tipo === "whatsapp") {
-        setPedidosWhatsapp((actuales) =>
+      if (tipo === "whatsapp" || tipo === "manual") {
+        setPedidosUnificados((actuales) =>
           actuales.map((pedido) =>
-            pedido.id === id ? pedidoActualizado : pedido
-          )
-        );
-      } else if (tipo === "manual") {
-        setPedidosManuales((actuales) =>
-          actuales.map((pedido) =>
-            pedido.id === id ? pedidoActualizado : pedido
+            pedido.tipo_origen === tipo && pedido.id === id
+              ? { ...pedidoActualizado, tipo_origen: tipo }
+              : pedido
           )
         );
       } else {
@@ -782,8 +740,8 @@ export default function PedidosDashboard() {
     ) return undefined;
 
     const pedidosPorTipo = {
-      whatsapp: pedidosWhatsapp,
-      manual: pedidosManuales,
+      whatsapp: pedidosUnificados.filter((pedido) => pedido.tipo_origen === "whatsapp"),
+      manual: pedidosUnificados.filter((pedido) => pedido.tipo_origen === "manual"),
       especial: pedidosEspeciales,
     };
     const pedidoCargado = pedidosPorTipo[pedidoQueryTipo]?.find(
@@ -791,7 +749,6 @@ export default function PedidosDashboard() {
     );
 
     if (pedidoCargado) {
-      setTabActiva(pedidoQueryTipo === "manual" ? "menly" : pedidoQueryTipo === "especial" ? "especiales" : "whatsapp");
       abrirDetalle(pedidoQueryTipo, pedidoCargado);
       return undefined;
     }
@@ -808,7 +765,6 @@ export default function PedidosDashboard() {
           "No se pudo cargar el detalle del pedido."
         );
         if (!cancelado) {
-          setTabActiva(pedidoQueryTipo === "manual" ? "menly" : pedidoQueryTipo === "especial" ? "especiales" : "whatsapp");
           abrirDetalle(pedidoQueryTipo, pedido);
         }
       } catch {
@@ -827,8 +783,7 @@ export default function PedidosDashboard() {
     pedidoQueryId,
     pedidoQueryTipo,
     pedidosEspeciales,
-    pedidosManuales,
-    pedidosWhatsapp,
+    pedidosUnificados,
   ]);
 
   const abrirEditarEspecial = (pedido) => {
@@ -1239,7 +1194,7 @@ export default function PedidosDashboard() {
     (total, item) => total + Number(item.cantidad || 0),
     0
   );
-  const cantidadPedidosMenlyHoy = metricas.cantidad_pedidos_menly_hoy ?? 0;
+  const resumenDiario = metricas.resumen_diario_pedidos || {};
 
   const pedidoManualValido =
     formManual.items.length > 0 &&
@@ -1311,9 +1266,8 @@ export default function PedidosDashboard() {
       setMostrarFormularioManual(false);
       setFormManual(formManualInicial);
       setPedidoManualEditando(null);
-      setTabActiva("menly");
       if (!pedidoManualEditando) {
-        paginasPedidosRef.current = { ...paginasPedidosRef.current, menly: 1 };
+        paginasPedidosRef.current = { ...paginasPedidosRef.current, unificados: 1 };
       }
       await cargarPedidos(restaurante, usuario?.rol);
     } catch (requestError) {
@@ -1353,7 +1307,7 @@ export default function PedidosDashboard() {
             </div>
           )}
 
-          {tabsDisponibles.length === 0 ? (
+          {!moduloPedidosActivo ? (
             <section className="reservas-table-card">
               <p className="empty-state">El modulo de pedidos no esta activo para este restaurante.</p>
             </section>
@@ -1363,18 +1317,23 @@ export default function PedidosDashboard() {
                 <div className="reserva-stat-card">
                   <div className="stat-icon"><i className="bi bi-whatsapp"></i></div>
                   <div>
-                    <h3>{formatearMoneda(metricas.canales?.whatsapp?.venta_real_hoy ?? 0)}</h3>
-                    <p>Venta diaria WSP</p>
-                    <small>{metricas.canales?.whatsapp?.pedidos_creados_hoy ?? 0} pedidos</small>
+                    <h3>{resumenDiario.ordenes_total ?? 0} pedidos</h3>
+                    <p>Órdenes del día</p>
+                    <small>
+                      Tienda: {resumenDiario.ordenes_menly ?? 0} · Online: {resumenDiario.ordenes_whatsapp ?? 0}
+                      {(resumenDiario.canceladas_total ?? 0) > 0 && (
+                        <><br />Cancelados del día: {resumenDiario.canceladas_total}</>
+                      )}
+                    </small>
                   </div>
                 </div>
 
                 <div className="reserva-stat-card">
                   <div className="stat-icon"><i className="bi bi-calendar-heart"></i></div>
                   <div>
-                    <h3>{formatearMoneda(metricas.venta_diaria_menly ?? 0)}</h3>
-                    <p>Venta diaria Menly</p>
-                    <small>{cantidadPedidosMenlyHoy} {cantidadPedidosMenlyHoy === 1 ? "pedido" : "pedidos"}</small>
+                    <h3>{formatearMoneda(resumenDiario.venta_diaria_total ?? 0)}</h3>
+                    <p>Venta diaria total</p>
+                    <small>Monto entregado · pago no conciliado</small>
                   </div>
                 </div>
 
@@ -1397,85 +1356,48 @@ export default function PedidosDashboard() {
               </section>}
 
               <section className="reservas-tools">
-                <div className="pedidos-mobile-controls">
-                  <select
-                    className="mobile-menly-select pedidos-mobile-select"
-                    value={tabActiva}
-                    onChange={(event) => setTabActiva(event.target.value)}
-                    aria-label="Seleccionar tipo de pedidos"
-                  >
-                    {posActivo && (
-                      <option value="menly">Pedidos Menly ({paginacionPedidos.menly.count})</option>
-                    )}
-                    {whatsappActivo && (
-                      <option value="whatsapp">Pedidos por WhatsApp ({paginacionPedidos.whatsapp.count})</option>
-                    )}
-                    {especialesActivo && (
-                      <option value="especiales">Pedidos especiales ({paginacionPedidos.especiales.count})</option>
-                    )}
-                  </select>
-                  <button className="crear-reserva-btn" type="button" onClick={abrirCrearManual}>
-                    <i className="bi bi-plus-lg"></i>
-                    Nuevo pedido
-                  </button>
-                  {especialesActivo && (
-                    <button className="crear-reserva-btn" type="button" onClick={abrirCrearEspecial}>
-                      <i className="bi bi-plus-lg"></i>
-                      Nuevo pedido especial
-                    </button>
-                  )}
-                  {puedeAbrirCocina && (
-                    <button className="crear-reserva-btn pedido-cocina-btn" type="button" onClick={abrirCocina} disabled={abriendoCocina}>
-                      <i className="bi bi-display"></i>
-                      {abriendoCocina ? "Abriendo..." : "Abrir cocina"}
-                    </button>
-                  )}
-                </div>
+                <div className="tabs-row pedidos-tabs pedidos-unified-toolbar">
+                  <div className="pedidos-toolbar-left">
+                    <span className="tab active">Todos los pedidos ({paginacionPedidos.unificados.count})</span>
+                    <span className="pedidos-channel-key menly"><i></i>Tienda</span>
+                    <span className="pedidos-channel-key whatsapp"><i></i>Online</span>
+                  </div>
 
-                <div className="tabs-row pedidos-tabs">
-                  {posActivo && (
-                    <button className={`tab ${tabActiva === "menly" ? "active" : ""}`} onClick={() => setTabActiva("menly")}>
-                      Pedidos Menly ({paginacionPedidos.menly.count})
-                    </button>
-                  )}
-                  {whatsappActivo && (
-                    <button className={`tab ${tabActiva === "whatsapp" ? "active" : ""}`} onClick={() => setTabActiva("whatsapp")}>
-                      Pedidos por WhatsApp ({paginacionPedidos.whatsapp.count})
-                    </button>
-                  )}
-                  {especialesActivo && (
-                    <button className={`tab ${tabActiva === "especiales" ? "active" : ""}`} onClick={() => setTabActiva("especiales")}>
-                      Pedidos especiales ({paginacionPedidos.especiales.count})
-                    </button>
-                  )}
-                  {especialesActivo && (
-                    <button className="crear-reserva-btn" type="button" onClick={abrirCrearEspecial}>
-                      <i className="bi bi-plus-lg"></i>
-                      Nuevo pedido especial
-                    </button>
-                  )}
-                  {posActivo && (
-                    <button className="crear-reserva-btn" type="button" onClick={abrirCrearManual}>
-                      <i className="bi bi-plus-lg"></i>
-                      Nuevo pedido
-                    </button>
-                  )}
-                  {puedeAbrirCocina && (
-                    <button className="crear-reserva-btn pedido-cocina-btn" type="button" onClick={abrirCocina} disabled={abriendoCocina}>
-                      <i className="bi bi-display"></i>
-                      {abriendoCocina ? "Abriendo..." : "Abrir cocina"}
-                    </button>
-                  )}
+                  <div className="pedidos-toolbar-actions">
+                    {especialesActivo && (
+                      <button className="crear-reserva-btn" type="button" onClick={abrirCrearEspecial}>
+                        <i className="bi bi-plus-lg"></i>
+                        Nuevo pedido especial
+                      </button>
+                    )}
+                    {posActivo && (
+                      <button className="crear-reserva-btn" type="button" onClick={abrirCrearManual}>
+                        <i className="bi bi-plus-lg"></i>
+                        Nuevo pedido
+                      </button>
+                    )}
+                    {puedeAbrirCocina && (
+                      <button className="crear-reserva-btn pedido-cocina-btn" type="button" onClick={abrirCocina} disabled={abriendoCocina}>
+                        <i className="bi bi-display"></i>
+                        {abriendoCocina ? "Abriendo..." : "Abrir cocina"}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </section>
 
-              {posActivo && tabActiva === "menly" && (
-                <section className="reservas-table-card pedido-list-card">
-                  <table className="reservas-table pedidos-table">
+              {(posActivo || whatsappActivo) && (
+                <section className={`reservas-table-card pedido-list-card ${pedidosUnificados.length === 0 ? "is-empty" : ""}`}>
+                  {pedidosUnificados.length === 0 ? (
+                    <div className="pedidos-empty-state">
+                      <span className="pedidos-empty-icon"><i className="bi bi-cart3"></i></span>
+                      <h3>No hay pedidos registrados.</h3>
+                      <p>Aquí se mostrarán todos los pedidos de Tienda<br />y Online.</p>
+                    </div>
+                  ) : <table className="reservas-table pedidos-table">
                     <thead>
                       <tr>
-                        <th>NÂ°</th>
-                        <th>Origen</th>
+                        <th>N° / Canal</th>
                         <th>Cliente</th>
                         <th>Entrega</th>
                         <th>Productos</th>
@@ -1485,29 +1407,26 @@ export default function PedidosDashboard() {
                       </tr>
                     </thead>
                     <tbody>
-                      {pedidosManuales.length === 0 ? (
-                        <tr><td colSpan="8" className="empty-state">No hay pedidos creados desde Menly.</td></tr>
-                      ) : pedidosManuales.map((pedido) => (
-                        <tr className="pedido-list-row" key={pedido.id}>
+                      {pedidosUnificados.map((pedido) => (
+                        <tr className={`pedido-list-row pedido-canal-${pedido.tipo_origen}`} key={`${pedido.tipo_origen}-${pedido.id}`}>
                           <td className="pedido-list-numero">#{pedido.numero_pedido}</td>
-                          <td className="pedido-list-extra"><span className="pedido-origen-badge">Menly</span></td>
                           <td className="pedido-list-cliente">
                             <strong>{String(pedido.nombre_cliente || "").trim() || "Cliente sin nombre"}</strong>
                           </td>
                           <td className="pedido-list-extra">
                             {pedido.tipo_entrega_display || pedido.tipo_entrega}
                             {pedido.numero_mesa && <small>Mesa {pedido.numero_mesa}</small>}
-                            {pedido.direccion && <small>{pedido.direccion}</small>}
+                            {(pedido.direccion_entrega || pedido.direccion) && <small>{pedido.direccion_entrega || pedido.direccion}</small>}
                           </td>
-                          <td className="pedido-list-extra">{resumenItems(pedido.items)}</td>
+                          <td className="pedido-list-extra">{resumenItems(pedido.tipo_origen === "whatsapp" ? pedido.productos_snapshot : pedido.items)}</td>
                           <td className="pedido-list-total">{formatearMoneda(pedido.total)}</td>
                           <td className="pedido-list-estado"><span className={`estado-badge ${pedido.estado}`}>{estadoLabels[pedido.estado] || pedido.estado}</span></td>
                           <td className="pedido-list-controls-cell">
                             <div className="acciones-cell pedido-list-controls">
-                              <button className="pedido-list-action" aria-label={`Ver pedido ${pedido.numero_pedido}`} title="Ver detalle" onClick={() => abrirDetalle("manual", pedido)}>
+                              <button className="pedido-list-action" aria-label={`Ver pedido ${pedido.numero_pedido}`} title="Ver detalle" onClick={() => abrirDetalle(pedido.tipo_origen, pedido)}>
                                 <i className="bi bi-eye"></i>
                               </button>
-                              <button
+                              {pedido.tipo_origen === "manual" && <button
                                 className="pedido-list-action pedido-whatsapp-action"
                                 aria-label={`Contactar por WhatsApp por el pedido ${pedido.numero_pedido}`}
                                 title="Enviar por WhatsApp"
@@ -1515,13 +1434,13 @@ export default function PedidosDashboard() {
                                 disabled={!normalizarTelefonoWhatsappChile(pedido.telefono_cliente)}
                               >
                                 <i className="bi bi-whatsapp"></i>
-                              </button>
-                              <select className="pedido-estado-select pedido-list-status-select" aria-label={`Cambiar estado del pedido ${pedido.numero_pedido}`} value={pedido.estado} onChange={(e) => solicitarCambioEstado("manual", pedido, e.target.value)}>
-                                {obtenerEstadosPedidoPanel("manual", pedido).map((estado) => (
+                              </button>}
+                              <select className="pedido-estado-select pedido-list-status-select" aria-label={`Cambiar estado del pedido ${pedido.numero_pedido}`} value={pedido.estado} onChange={(e) => solicitarCambioEstado(pedido.tipo_origen, pedido, e.target.value)}>
+                                {obtenerEstadosPedidoPanel(pedido.tipo_origen, pedido).map((estado) => (
                                   <option key={estado} value={estado}>{estadoLabels[estado]}</option>
                                 ))}
                               </select>
-                              <button className="pedido-list-action delete" aria-label={`Cancelar pedido ${pedido.numero_pedido}`} title="Cancelar" onClick={() => solicitarCambioEstado("manual", pedido, ESTADO_CANCELADO)}>
+                              <button className="pedido-list-action delete" aria-label={`Cancelar pedido ${pedido.numero_pedido}`} title="Cancelar" onClick={() => solicitarCambioEstado(pedido.tipo_origen, pedido, ESTADO_CANCELADO)}>
                                 <i className="bi bi-x-lg"></i>
                               </button>
                             </div>
@@ -1529,73 +1448,16 @@ export default function PedidosDashboard() {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table>}
                   <PaginacionPedidos
-                    paginacion={paginacionPedidos.menly}
-                    onAnterior={() => cambiarPaginaPedidos("menly", paginacionPedidos.menly.page - 1)}
-                    onSiguiente={() => cambiarPaginaPedidos("menly", paginacionPedidos.menly.page + 1)}
+                    paginacion={paginacionPedidos.unificados}
+                    onAnterior={() => cambiarPaginaPedidos("unificados", paginacionPedidos.unificados.page - 1)}
+                    onSiguiente={() => cambiarPaginaPedidos("unificados", paginacionPedidos.unificados.page + 1)}
                   />
                 </section>
               )}
 
-              {tabActiva === "whatsapp" && (
-                <section className="reservas-table-card pedido-list-card">
-                  <table className="reservas-table pedidos-table">
-                    <thead>
-                      <tr>
-                        <th>N°</th>
-                        <th>Cliente</th>
-                        <th>Entrega</th>
-                        <th>Productos</th>
-                        <th>Total</th>
-                        <th>Estado</th>
-                        <th>Acciones</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pedidosWhatsapp.length === 0 ? (
-                        <tr><td colSpan="7" className="empty-state">No hay pedidos por WhatsApp.</td></tr>
-                      ) : pedidosWhatsapp.map((pedido) => (
-                        <tr className="pedido-list-row" key={pedido.id}>
-                          <td className="pedido-list-numero">#{pedido.numero_pedido}</td>
-                          <td className="pedido-list-cliente">
-                            <strong>{String(pedido.nombre_cliente || "").trim() || "Cliente sin nombre"}</strong>
-                          </td>
-                          <td className="pedido-list-extra">
-                            {pedido.tipo_entrega_display || pedido.tipo_entrega}
-                            {pedido.direccion_entrega && <small>{pedido.direccion_entrega}</small>}
-                          </td>
-                          <td className="pedido-list-extra">{resumenItems(pedido.productos_snapshot)}</td>
-                          <td className="pedido-list-total">{formatearMoneda(pedido.total)}</td>
-                          <td className="pedido-list-estado"><span className={`estado-badge ${pedido.estado}`}>{estadoLabels[pedido.estado] || pedido.estado}</span></td>
-                          <td className="pedido-list-controls-cell">
-                            <div className="acciones-cell pedido-list-controls">
-                              <button className="pedido-list-action" aria-label={`Ver pedido ${pedido.numero_pedido}`} title="Ver detalle" onClick={() => abrirDetalle("whatsapp", pedido)}>
-                                <i className="bi bi-eye"></i>
-                              </button>
-                              <select className="pedido-estado-select pedido-list-status-select" aria-label={`Cambiar estado del pedido ${pedido.numero_pedido}`} value={pedido.estado} onChange={(e) => solicitarCambioEstado("whatsapp", pedido, e.target.value)}>
-                                {obtenerEstadosPedidoWhatsapp(pedido).map((estado) => (
-                                  <option key={estado} value={estado}>{estadoLabels[estado]}</option>
-                                ))}
-                              </select>
-                              <button className="pedido-list-action delete" aria-label={`Cancelar pedido ${pedido.numero_pedido}`} title="Cancelar" onClick={() => solicitarCambioEstado("whatsapp", pedido, ESTADO_CANCELADO)}>
-                                <i className="bi bi-x-lg"></i>
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  <PaginacionPedidos
-                    paginacion={paginacionPedidos.whatsapp}
-                    onAnterior={() => cambiarPaginaPedidos("whatsapp", paginacionPedidos.whatsapp.page - 1)}
-                    onSiguiente={() => cambiarPaginaPedidos("whatsapp", paginacionPedidos.whatsapp.page + 1)}
-                  />
-                </section>
-              )}
-
-              {tabActiva === "especiales" && (
+              {especialesActivo && pedidosEspeciales.length > 0 && (
                 <section className="reservas-table-card pedido-list-card">
                   <table className="reservas-table pedidos-table">
                     <thead>
@@ -1667,9 +1529,9 @@ export default function PedidosDashboard() {
                   <h2>Pedido #{detalle.pedido.numero_pedido}</h2>
                   <p className="pedido-detalle-subtitle">
                     {detalle.tipo === "whatsapp"
-                      ? "Pedido por WhatsApp"
+                      ? "Pedido Online"
                       : detalle.tipo === "manual"
-                        ? "Pedido Menly"
+                        ? "Pedido Tienda"
                         : "Pedido especial"}
                   </p>
                 </div>

@@ -6,3 +6,4 @@ db.sqlite3
 backup.json
 .env.production
 django.log
+.ml-cache/

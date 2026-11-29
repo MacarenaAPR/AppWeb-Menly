@@ -1553,6 +1553,170 @@ class RespaldoRestaurante(models.Model):
         return f"Respaldo {self.nombre_restaurante} - {self.fecha_respaldo}"
 
 
+class DocumentoLegal(models.Model):
+    TIPO_PRIVACIDAD = "privacidad"
+    TIPO_TERMINOS = "terminos"
+    TIPOS = [
+        (TIPO_PRIVACIDAD, "Política de privacidad"),
+        (TIPO_TERMINOS, "Términos y condiciones"),
+    ]
+
+    restaurante = models.ForeignKey(
+        Restaurante,
+        on_delete=models.CASCADE,
+        related_name="documentos_legales",
+    )
+    tipo = models.CharField(max_length=20, choices=TIPOS)
+    version = models.CharField(max_length=30)
+    titulo = models.CharField(max_length=180)
+    contenido = models.TextField()
+    publicado = models.BooleanField(default=False)
+    vigente_desde = models.DateTimeField(default=timezone.now)
+    creado_por = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="documentos_legales_creados",
+    )
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    fecha_actualizacion = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-vigente_desde", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["restaurante", "tipo", "version"],
+                name="unique_doc_legal_version_rest",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["restaurante", "tipo", "publicado", "-vigente_desde"],
+                name="doclegal_publicado_idx",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.restaurante.slug} - {self.tipo} v{self.version}"
+
+
+class RegistroConsentimiento(models.Model):
+    FINALIDAD_RESERVA = "reserva"
+    FINALIDAD_PEDIDO = "pedido"
+    FINALIDAD_SOLICITUD = "solicitud_especial"
+    FINALIDAD_MARKETING = "marketing"
+    FINALIDAD_DERECHOS = "derechos_datos"
+    FINALIDADES = [
+        (FINALIDAD_RESERVA, "Gestionar reserva"),
+        (FINALIDAD_PEDIDO, "Gestionar pedido"),
+        (FINALIDAD_SOLICITUD, "Gestionar solicitud especial"),
+        (FINALIDAD_MARKETING, "Comunicaciones comerciales"),
+        (FINALIDAD_DERECHOS, "Gestionar derechos sobre datos"),
+    ]
+    BASE_EJECUCION = "ejecucion_solicitud"
+    BASE_CONSENTIMIENTO = "consentimiento"
+    BASES = [
+        (BASE_EJECUCION, "Ejecución de solicitud o contrato"),
+        (BASE_CONSENTIMIENTO, "Consentimiento"),
+    ]
+
+    restaurante = models.ForeignKey(
+        Restaurante,
+        on_delete=models.CASCADE,
+        related_name="registros_consentimiento",
+    )
+    finalidad = models.CharField(max_length=40, choices=FINALIDADES)
+    base_juridica = models.CharField(max_length=30, choices=BASES)
+    otorgado = models.BooleanField(default=True)
+    retirado_en = models.DateTimeField(null=True, blank=True)
+    documento_privacidad_version = models.CharField(max_length=30)
+    origen = models.CharField(max_length=40)
+    referencia_id = models.PositiveBigIntegerField(null=True, blank=True)
+    titular_hash = models.CharField(max_length=64, db_index=True)
+    ip_hash = models.CharField(max_length=64, blank=True)
+    user_agent_resumen = models.CharField(max_length=200, blank=True)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-fecha"]
+        indexes = [
+            models.Index(fields=["restaurante", "-fecha"], name="consent_rest_fecha_idx"),
+        ]
+
+
+class SolicitudDerechosDatos(models.Model):
+    TIPOS = [
+        ("acceso", "Acceso"),
+        ("rectificacion", "Rectificación"),
+        ("supresion", "Supresión"),
+        ("oposicion", "Oposición"),
+        ("portabilidad", "Portabilidad"),
+        ("bloqueo", "Bloqueo"),
+        ("retiro_consentimiento", "Retiro del consentimiento"),
+    ]
+    ESTADOS = [
+        ("pendiente_verificacion", "Pendiente de verificación"),
+        ("recibida", "Recibida"),
+        ("en_revision", "En revisión"),
+        ("resuelta", "Resuelta"),
+        ("rechazada", "Rechazada"),
+    ]
+
+    restaurante = models.ForeignKey(
+        Restaurante,
+        on_delete=models.CASCADE,
+        related_name="solicitudes_derechos_datos",
+    )
+    tipo = models.CharField(max_length=30, choices=TIPOS)
+    nombre = models.CharField(max_length=160)
+    email = models.EmailField()
+    identificador_referencia = models.CharField(max_length=120, blank=True)
+    detalle = models.TextField(blank=True)
+    estado = models.CharField(max_length=30, choices=ESTADOS, default="pendiente_verificacion")
+    token_verificacion_hash = models.CharField(max_length=64, editable=False)
+    token_expira_en = models.DateTimeField()
+    verificada_en = models.DateTimeField(null=True, blank=True)
+    plazo_respuesta_en = models.DateTimeField(null=True, blank=True)
+    respuesta = models.TextField(blank=True)
+    gestionada_por = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="solicitudes_datos_gestionadas",
+    )
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    fecha_actualizacion = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-fecha_creacion"]
+        indexes = [
+            models.Index(fields=["restaurante", "estado", "-fecha_creacion"], name="derechos_rest_estado_idx"),
+        ]
+
+
+class EventoAuditoria(models.Model):
+    restaurante = models.ForeignKey(
+        Restaurante,
+        on_delete=models.CASCADE,
+        related_name="eventos_auditoria",
+        null=True,
+        blank=True,
+    )
+    actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    evento = models.CharField(max_length=80)
+    objeto_tipo = models.CharField(max_length=80, blank=True)
+    objeto_id = models.CharField(max_length=80, blank=True)
+    metadatos = models.JSONField(default=dict, blank=True)
+    ip_hash = models.CharField(max_length=64, blank=True)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-fecha"]
+        indexes = [models.Index(fields=["restaurante", "-fecha"], name="audit_rest_fecha_idx")]
+
+
 class PushSubscription(models.Model):
     TIPO_PANEL = "panel"
     TIPO_KDS = "kds"

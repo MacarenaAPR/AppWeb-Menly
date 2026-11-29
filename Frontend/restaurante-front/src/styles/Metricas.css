@@ -511,6 +511,133 @@
   font-weight: 700;
 }
 
+.metricas-segmentacion {
+  margin-top: 20px;
+}
+
+.metricas-segmentacion-locked {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-color: rgba(248, 118, 29, 0.28);
+  background: linear-gradient(135deg, rgba(248, 118, 29, 0.08), #0b1621);
+}
+
+.metricas-segmentacion-locked > i {
+  display: grid;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(248, 118, 29, 0.14);
+  color: #f8761d;
+  font-size: 20px;
+}
+
+.metricas-segmentacion-locked h2,
+.metricas-segmentacion-locked p {
+  margin: 0;
+}
+
+.metricas-segmentacion-locked p {
+  margin-top: 5px;
+  color: #94a3b8;
+  line-height: 1.5;
+}
+
+.metricas-segmentacion .metricas-panel-header p,
+.metricas-segmentacion .metricas-panel-header small {
+  margin: 5px 0 0;
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.metricas-segmentacion-summary,
+.metricas-segmentacion-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.metricas-segmentacion-summary {
+  margin: 16px 0;
+}
+
+.metricas-segmentacion-summary > div,
+.metricas-segmentacion-grid article {
+  padding: 15px;
+  border: 1px solid #1e2d3d;
+  border-radius: 12px;
+  background: #09131d;
+}
+
+.metricas-segmentacion-summary span {
+  display: block;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.metricas-segmentacion-summary strong {
+  display: block;
+  margin-top: 6px;
+  color: #fff;
+  font-size: 22px;
+}
+
+.metricas-segmentacion-grid article header,
+.metricas-segmentacion-grid dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.metricas-segmentacion-grid article header {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #1e2d3d;
+}
+
+.metricas-segmentacion-grid h3,
+.metricas-segmentacion-grid dl {
+  margin: 0;
+}
+
+.metricas-segmentacion-grid h3 {
+  color: #fff;
+  font-size: 15px;
+}
+
+.metricas-segmentacion-grid header strong {
+  color: #f8761d;
+}
+
+.metricas-segmentacion-grid dl {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.metricas-segmentacion-grid dt {
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.metricas-segmentacion-grid dd {
+  margin: 0;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: right;
+}
+
+.metricas-segmentacion-evaluation {
+  margin: 14px 0 0;
+  color: #94a3b8;
+  font-size: 12px;
+}
+
 @media (max-width: 860px) {
   .metricas-page :where(h1, h2, h3, h4, h5, h6, strong, .section-title, .card-title, .metric-title, .report-title, .modal-title),
   .metricas-modal :where(h1, h2, h3, h4, h5, h6, strong, .modal-title) {

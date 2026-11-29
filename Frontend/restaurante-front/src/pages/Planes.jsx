@@ -19,6 +19,12 @@ const planCards = [
     etiqueta: "Más popular",
     descripcion: "Para restaurantes que quieren vender, organizar y medir mejor.",
   },
+  {
+    nombre: "Plan Full Pro",
+    precio: "Consultar precio",
+    etiqueta: "Inteligencia comercial",
+    descripcion: "Para convertir el historial de compras en venta cruzada y oportunidades de fidelización.",
+  },
 ];
 
 const categorias = [
@@ -61,6 +67,8 @@ const categorias = [
       ["Seguimiento del pedido", false, true],
       ["Estados del pedido", false, true],
       ["Tracking público", false, true],
+      ["Registro de pedidos manuales", false, true],
+      ["Pantalla de cocina KDS", false, true],
     ],
   },
   {
@@ -91,7 +99,6 @@ const categorias = [
       ["Ventas mensuales", false, true],
       ["Ventas anuales", false, true],
       ["Reportes PDF", false, true],
-      ["Reportes Excel", false, true],
     ],
   },
   {
@@ -100,9 +107,19 @@ const categorias = [
     items: [
       ["Actualizaciones", true, true],
       ["Soporte estándar", true, true],
-      ["Soporte prioritario", false, true],
       ["Capacitación inicial", true, true],
       ["Capacitación completa", false, true],
+    ],
+  },
+  {
+    nombre: "Inteligencia comercial",
+    icono: "bi-stars",
+    items: [
+      ["Recomendaciones inteligentes de productos mediante Machine Learning", false, false, true],
+      ["Venta cruzada automatizada", false, false, true],
+      ["Segmentación inteligente de clientes", false, false, true],
+      ["Análisis de comportamiento de compra mediante RFM", false, false, true],
+      ["Identificación de oportunidades comerciales y fidelización", false, false, true],
     ],
   },
 ];
@@ -204,7 +221,7 @@ export default function Planes() {
               <h2>{plan.nombre}</h2>
               <div className="planes-summary-price">
                 <strong>{plan.precio}</strong>
-                <small>/mes</small>
+                {!plan.precio.startsWith("Consultar") && <small>/mes</small>}
               </div>
               <p>{plan.descripcion}</p>
             </article>
@@ -248,10 +265,11 @@ export default function Planes() {
                           <th>Funcionalidad</th>
                           <th>Básico</th>
                           <th className="is-pro">Pro</th>
+                          <th className="is-full-pro">Full Pro</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {categoria.items.map(([nombre, basico, pro]) => (
+                        {categoria.items.map(([nombre, basico, pro, fullPro = pro]) => (
                           <tr key={`${categoria.nombre}-${nombre}`}>
                             <td>{nombre}</td>
                             <td>
@@ -259,6 +277,9 @@ export default function Planes() {
                             </td>
                             <td>
                               <EstadoPlan incluido={pro} />
+                            </td>
+                            <td>
+                              <EstadoPlan incluido={fullPro} />
                             </td>
                           </tr>
                         ))}
@@ -278,18 +299,19 @@ export default function Planes() {
                 <th>Funcionalidad</th>
                 <th>Básico</th>
                 <th className="is-pro">Pro</th>
+                <th className="is-full-pro">Full Pro</th>
               </tr>
             </thead>
             <tbody>
               {categorias.map((categoria) => (
                 <Fragment key={categoria.nombre}>
                   <tr className="planes-category-row">
-                    <td colSpan="3">
+                    <td colSpan="4">
                       <i className={`bi ${categoria.icono}`} aria-hidden="true"></i>
                       {categoria.nombre}
                     </td>
                   </tr>
-                  {categoria.items.map(([nombre, basico, pro]) => (
+                  {categoria.items.map(([nombre, basico, pro, fullPro = pro]) => (
                     <tr key={`${categoria.nombre}-${nombre}`}>
                       <td>{nombre}</td>
                       <td>
@@ -297,6 +319,9 @@ export default function Planes() {
                       </td>
                       <td>
                         <EstadoPlan incluido={pro} />
+                      </td>
+                      <td>
+                        <EstadoPlan incluido={fullPro} />
                       </td>
                     </tr>
                   ))}
@@ -312,7 +337,7 @@ export default function Planes() {
           <span className="planes-kicker">Contacto</span>
           <h2>¿Quieres saber qué plan te conviene?</h2>
           <p>
-            Cuéntanos sobre tu restaurante y te ayudamos a elegir entre Básico o Pro.
+            Cuéntanos sobre tu restaurante y te ayudamos a elegir entre Básico, Pro o Full Pro.
           </p>
         </div>
 
@@ -355,6 +380,7 @@ export default function Planes() {
             <select name="plan_interes" value={formData.plan_interes} onChange={handleChange} required>
               <option value="Básico">Básico</option>
               <option value="Pro">Pro</option>
+              <option value="Full Pro">Full Pro</option>
               <option value="No estoy seguro">No estoy seguro</option>
             </select>
             {errors.plan_interes && <span>{errors.plan_interes}</span>}

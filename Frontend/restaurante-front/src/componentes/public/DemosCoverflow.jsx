@@ -65,11 +65,10 @@ export default function DemosCoverflow({ demos }) {
   return (
     <div className="saber-web-demos" id="demos-web">
       <div className="saber-section__heading saber-section__heading--center">
-        <span className="saber-kicker">DEMOSTRACIONES REALES</span>
-        <h2>Conoce algunos dise&ntilde;os creados con Menly</h2>
+        <span className="saber-kicker">Negocios que utilizan Menly</span>
+        <h2>Cada negocio tiene su propia identidad</h2>
         <p>
-          Cada restaurante tiene una identidad diferente. Estas son algunas
-          demostraciones.
+          Conoce algunas de las tiendas digitales creadas con Menly y descubre cómo cada negocio mantiene su propia identidad visual.
         </p>
       </div>
 
@@ -108,11 +107,21 @@ export default function DemosCoverflow({ demos }) {
                     <span>{demo.categoria}</span>
                     <h3>{demo.nombre}</h3>
                   </div>
-                  <a
-                    href={demo.url}
-                  >
-                    Ver pagina en vivo
-                  </a>
+                  {demo.estado ? (
+                    <span className="demos-coverflow__status" title="La configuración existe, pero la URL pública aún no está disponible">
+                      <i className="bi bi-clock-history" aria-hidden="true"></i>
+                      {demo.estado}
+                    </span>
+                  ) : (
+                    <a
+                      href={demo.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      tabIndex={position === 0 ? 0 : -1}
+                    >
+                      Ver página en vivo
+                    </a>
+                  )}
                 </div>
               </article>
             );

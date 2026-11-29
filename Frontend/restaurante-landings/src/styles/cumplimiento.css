@@ -1,0 +1,17 @@
+.legal-page { min-height: 100vh; padding: clamp(1rem, 4vw, 3rem); background: #f6f7f8; color: #1f2933; }
+.legal-back { display: inline-block; margin-bottom: 1rem; color: inherit; }
+.legal-card { width: min(850px, 100%); margin: 0 auto 1.25rem; padding: clamp(1.25rem, 4vw, 2.5rem); background: #fff; border-radius: 18px; box-shadow: 0 12px 32px rgba(0,0,0,.08); }
+.legal-card header span { font-size: .85rem; color: #667085; }
+.legal-card h1, .legal-card h2 { line-height: 1.2; }
+.legal-content { margin: 2rem 0; line-height: 1.7; white-space: pre-wrap; }
+.legal-content p { margin: .65rem 0; }
+.legal-controller { padding: 1rem; border-left: 4px solid #475467; background: #f8fafc; }
+.legal-controller p { margin: .2rem 0; }
+.rights-form { display: grid; gap: 1rem; }
+.rights-form label:not(.legal-acknowledgement) { display: grid; gap: .35rem; font-weight: 600; }
+.rights-form input, .rights-form select, .rights-form textarea { width: 100%; padding: .75rem; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
+.rights-form button { padding: .8rem 1rem; border: 0; border-radius: 8px; background: #111827; color: white; font-weight: 700; }
+.legal-acknowledgement { display: flex; align-items: flex-start; gap: .6rem; font-size: .9rem; line-height: 1.4; }
+.legal-acknowledgement input { width: auto; margin-top: .2rem; }
+.landing-legal-links { display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap; margin-top: .5rem; }
+.landing-legal-links a { color: inherit; text-decoration: underline; }

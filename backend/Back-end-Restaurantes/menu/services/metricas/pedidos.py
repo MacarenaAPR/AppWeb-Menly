@@ -1,10 +1,17 @@
 from decimal import Decimal
 from datetime import datetime, timedelta
 
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
+from django.utils import timezone
 from django.utils.timezone import localtime, now
 
-from menu.models import PedidoEspecial, PedidoManual, PedidoWhatsApp
+from menu.models import (
+    HistorialEstadoPedidoManual,
+    HistorialEstadoPedidoWhatsApp,
+    PedidoEspecial,
+    PedidoManual,
+    PedidoWhatsApp,
+)
 from menu.services.turnos_operativos import obtener_turno_operativo_actual
 from .estados import (
     ESPECIALES_ACTIVOS,
@@ -180,6 +187,36 @@ def venta_real_total(restaurante, desde=None, hasta=None):
     )
 
 
+def pedidos_whatsapp_entregados_en_fecha(restaurante, fecha):
+    ids_con_transicion = HistorialEstadoPedidoWhatsApp.objects.filter(
+        pedido__restaurante=restaurante,
+        estado_nuevo=PedidoWhatsApp.ESTADO_ENTREGADO,
+        fecha__date=fecha,
+    ).values_list("pedido_id", flat=True)
+    return PedidoWhatsApp.objects.filter(
+        restaurante=restaurante,
+        estado=PedidoWhatsApp.ESTADO_ENTREGADO,
+    ).filter(
+        Q(id__in=ids_con_transicion)
+        | Q(fecha_creacion__date=fecha, historial_estados__isnull=True)
+    ).distinct()
+
+
+def pedidos_manuales_entregados_en_fecha(restaurante, fecha):
+    ids_con_transicion = HistorialEstadoPedidoManual.objects.filter(
+        pedido__restaurante=restaurante,
+        estado_nuevo=PedidoManual.ESTADO_ENTREGADO,
+        fecha__date=fecha,
+    ).values_list("pedido_id", flat=True)
+    return PedidoManual.objects.filter(
+        restaurante=restaurante,
+        estado=PedidoManual.ESTADO_ENTREGADO,
+    ).filter(
+        Q(id__in=ids_con_transicion)
+        | Q(fecha_creacion__date=fecha, historial_estados__isnull=True)
+    ).distinct()
+
+
 def metricas_canal_whatsapp(restaurante, desde_mes=None, hoy=None, turno=None):
     hoy = hoy or fecha_hoy()
     desde_mes = desde_mes or inicio_mes(hoy)
@@ -319,6 +356,13 @@ def metricas_pedidos_combinadas(restaurante, hoy=None):
     )
     manuales = metricas_canal_manuales(restaurante, desde_mes, hoy, turno=turno)
 
+    whatsapp_hoy = pedidos_whatsapp_creados(restaurante, hoy, hoy)
+    manuales_hoy = pedidos_manuales_creados(restaurante, hoy, hoy)
+    whatsapp_entregados_hoy = pedidos_whatsapp_entregados_en_fecha(restaurante, hoy)
+    manuales_entregados_hoy = pedidos_manuales_entregados_en_fecha(restaurante, hoy)
+    whatsapp_cancelados_hoy = whatsapp_hoy.filter(estado__in=WHATSAPP_CANCELADOS)
+    manuales_cancelados_hoy = manuales_hoy.filter(estado__in=MANUALES_CANCELADOS)
+
     pedidos_creados_mes = (
         whatsapp["pedidos_creados_mes"] + especiales["pedidos_creados_mes"]
         + manuales["pedidos_creados_mes"]
@@ -384,4 +428,22 @@ def metricas_pedidos_combinadas(restaurante, hoy=None):
             manuales["venta_diaria_menly"] + whatsapp["venta_diaria_whatsapp"]
         ),
         "cantidad_pedidos_menly_hoy": manuales["cantidad_pedidos_menly_hoy"],
+        "resumen_diario_pedidos": {
+            "venta_diaria_total": (
+                sumar_total(whatsapp_entregados_hoy)
+                + sumar_total(manuales_entregados_hoy)
+            ),
+            "venta_diaria_whatsapp": sumar_total(whatsapp_entregados_hoy),
+            "venta_diaria_menly": sumar_total(manuales_entregados_hoy),
+            "monto_es_ingreso_verificado": False,
+            "zona_horaria": timezone.get_current_timezone_name(),
+            "ordenes_total": whatsapp_hoy.count() + manuales_hoy.count(),
+            "ordenes_menly": manuales_hoy.count(),
+            "ordenes_whatsapp": whatsapp_hoy.count(),
+            "canceladas_total": (
+                whatsapp_cancelados_hoy.count() + manuales_cancelados_hoy.count()
+            ),
+            "canceladas_menly": manuales_cancelados_hoy.count(),
+            "canceladas_whatsapp": whatsapp_cancelados_hoy.count(),
+        },
     }

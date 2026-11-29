@@ -1033,6 +1033,113 @@ function ReportesGuardados({ refreshKey }) {
   );
 }
 
+function SegmentacionClientesPanel({ habilitado }) {
+  const [segmentacion, setSegmentacion] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!habilitado) return undefined;
+    let activo = true;
+    const cargarSegmentacion = async () => {
+      try {
+        const response = await authFetch(
+          "/mi-restaurante/metricas/segmentacion-clientes/",
+          { cache: "no-store" }
+        );
+        const data = await readJsonResponse(
+          response,
+          "/mi-restaurante/metricas/segmentacion-clientes/",
+          "No se pudo cargar la segmentación de clientes."
+        );
+        if (activo) setSegmentacion(data);
+      } catch (requestError) {
+        if (activo) setError(requestError.message || "No se pudo cargar la segmentación de clientes.");
+      } finally {
+        if (activo) setLoading(false);
+      }
+    };
+    cargarSegmentacion();
+    return () => {
+      activo = false;
+    };
+  }, [habilitado]);
+
+  const estado = segmentacion?.status;
+  const candidatos = segmentacion?.evaluation?.candidates || [];
+
+  if (!habilitado) {
+    return (
+      <section className="metricas-panel metricas-segmentacion metricas-segmentacion-locked">
+        <i className="bi bi-lock-fill" aria-hidden="true"></i>
+        <div>
+          <h2>Segmentación de clientes</h2>
+          <p>
+            Descubre el comportamiento de tus clientes con la segmentación inteligente. Funcionalidad disponible en el plan Full Pro.
+          </p>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="metricas-panel metricas-segmentacion">
+      <div className="metricas-panel-header">
+        <div>
+          <span>Modelo RFM + K-Means</span>
+          <h2>Segmentación de clientes</h2>
+          <p>Grupos agregados por recencia, frecuencia de compra y gasto.</p>
+        </div>
+        {segmentacion?.trained_at && (
+          <small>Actualizado: {new Date(segmentacion.trained_at).toLocaleString("es-CL")}</small>
+        )}
+      </div>
+
+      {loading && <p className="metricas-empty">Cargando segmentación...</p>}
+      {error && <p className="metricas-error">{error}</p>}
+      {!loading && !error && estado === "not_trained" && (
+        <p className="metricas-empty">
+          Aún no hay una segmentación entrenada. El proceso se ejecuta fuera de las solicitudes web.
+        </p>
+      )}
+      {!loading && !error && estado === "insufficient_data" && (
+        <p className="metricas-empty">
+          No hay suficientes clientes identificables para formar segmentos confiables. Se detectaron {segmentacion.customer_count || 0}.
+        </p>
+      )}
+      {!loading && !error && estado === "ready" && (
+        <>
+          <div className="metricas-segmentacion-summary">
+            <div><span>Clientes analizados</span><strong>{segmentacion.customer_count}</strong></div>
+            <div><span>Pedidos válidos</span><strong>{segmentacion.order_count}</strong></div>
+            <div><span>Clústeres seleccionados</span><strong>{segmentacion.evaluation?.selected_k}</strong></div>
+            <div><span>Pedidos sin identificador</span><strong>{segmentacion.excluded_without_identifier}</strong></div>
+          </div>
+          <div className="metricas-segmentacion-grid">
+            {(segmentacion.segments || []).map((segmento) => (
+              <article key={segmento.cluster}>
+                <header>
+                  <h3>{segmento.name}</h3>
+                  <strong>{segmento.percentage}%</strong>
+                </header>
+                <dl>
+                  <div><dt>Clientes</dt><dd>{segmento.customer_count}</dd></div>
+                  <div><dt>Frecuencia promedio</dt><dd>{segmento.average_frequency}</dd></div>
+                  <div><dt>Gasto promedio</dt><dd>{formatearMoneda(segmento.average_spend)}</dd></div>
+                  <div><dt>Recencia promedio</dt><dd>{segmento.average_recency_days} días</dd></div>
+                </dl>
+              </article>
+            ))}
+          </div>
+          <p className="metricas-segmentacion-evaluation">
+            Evaluación: {candidatos.length} alternativas comparadas mediante inercia y silueta; selección por mejor silueta.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function MetricasDashboard() {
   const { slug } = useParams();
   const navigate = useNavigate();
@@ -1278,6 +1385,7 @@ export default function MetricasDashboard() {
           {error ? <p className="reservas-error">{error}</p> : (
             <>
               {vista}
+              <SegmentacionClientesPanel habilitado={restaurante?.ml_habilitado === true} />
               {["pro", "full_pro"].includes(plan.slug) && (
                 <ReportesGuardados refreshKey={reportesRefreshKey} />
               )}

@@ -10,9 +10,9 @@ class ProductionSecurityHeadersMiddleware:
     def __call__(self, request):
         response = self.get_response(request)
 
-        #csp = getattr(settings, "CONTENT_SECURITY_POLICY", "")
-  
-       
+        csp = getattr(settings, "CONTENT_SECURITY_POLICY", "")
+        if csp:
+            response.setdefault("Content-Security-Policy", csp)
 
         response.setdefault("Permissions-Policy", getattr(settings, "PERMISSIONS_POLICY", ""))
         response.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -20,5 +20,6 @@ class ProductionSecurityHeadersMiddleware:
         response.setdefault("X-Frame-Options", "DENY")
         response.setdefault("Cross-Origin-Opener-Policy", "same-origin")
         response.setdefault("X-Permitted-Cross-Domain-Policies", "none")
+        response.setdefault("Cross-Origin-Resource-Policy", "same-site")
 
         return response

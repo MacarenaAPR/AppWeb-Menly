@@ -4073,6 +4073,14 @@
   background: #0d1720;
 }
 
+.pedidos-page .pedidos-table tr.pedido-canal-manual {
+  border-left: 4px solid #22c55e;
+}
+
+.pedidos-page .pedidos-table tr.pedido-canal-whatsapp {
+  border-left: 4px solid #a855f7;
+}
+
 .pedidos-page .pedidos-table tr.pedido-list-row > td {
 
   width: auto;
@@ -4330,4 +4338,125 @@
   background: #241417;
   color: #fecaca;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+/* Composición original del listado de pedidos, conservando ambos canales unificados. */
+.pedidos-page .pedidos-tabs.pedidos-unified-toolbar {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.pedidos-toolbar-left,
+.pedidos-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.pedidos-toolbar-actions {
+  justify-content: flex-end;
+}
+
+.pedidos-channel-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pedidos-channel-key i {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+}
+
+.pedidos-channel-key.menly i {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.1);
+}
+
+.pedidos-channel-key.whatsapp i {
+  background: #a855f7;
+  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.1);
+}
+
+.pedidos-page .pedido-list-card.is-empty {
+  overflow: hidden;
+  border: 1px solid #1e2d3d;
+  border-radius: 12px;
+  background: #0d1720;
+}
+
+.pedidos-empty-state {
+  display: flex;
+  min-height: 170px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  padding: 28px 20px;
+  text-align: center;
+}
+
+.pedidos-empty-icon {
+  display: grid;
+  width: 54px;
+  height: 54px;
+  margin-bottom: 12px;
+  place-items: center;
+  border: 1px solid #2a3b4e;
+  border-radius: 10px;
+  background: #14202c;
+  color: #94a3b8;
+  font-size: 25px;
+}
+
+.pedidos-empty-state h3,
+.pedidos-empty-state p {
+  margin: 0;
+}
+
+.pedidos-empty-state h3 {
+  color: #f8fafc;
+  font-size: 15px;
+}
+
+.pedidos-empty-state p {
+  margin-top: 6px;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+@media (max-width: 900px) {
+  .pedidos-page .pedidos-tabs.pedidos-unified-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .pedidos-toolbar-left,
+  .pedidos-toolbar-actions {
+    width: 100%;
+  }
+
+  .pedidos-toolbar-actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 560px) {
+  .pedidos-toolbar-actions .crear-reserva-btn {
+    flex: 1 1 140px;
+  }
+
+  .pedidos-empty-state {
+    min-height: 150px;
+    padding: 24px 16px;
+  }
 }

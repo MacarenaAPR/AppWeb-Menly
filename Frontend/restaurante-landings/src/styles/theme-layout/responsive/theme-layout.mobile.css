@@ -582,6 +582,14 @@
     align-items: stretch;
   }
 
+  .cart-recommendations-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cart-recommendation-card {
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+  }
+
   .cart-quantity {
     justify-content: space-between;
     width: 100%;

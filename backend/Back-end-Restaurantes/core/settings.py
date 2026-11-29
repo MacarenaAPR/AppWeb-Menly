@@ -283,26 +283,50 @@ PERMISSIONS_POLICY = (
 )
 
 REDIS_URL = config("REDIS_URL", default="")
-if REDIS_URL:
-    CACHES = {
-        "default": {
-            "BACKEND": "django_redis.cache.RedisCache",
-            "LOCATION": REDIS_URL,
-            "OPTIONS": {
-                "CLIENT_CLASS": "django_redis.client.DefaultClient",
-                "CONNECTION_POOL_KWARGS": {"max_connections": 50},
-                "SOCKET_CONNECT_TIMEOUT": 2,
-                "SOCKET_TIMEOUT": 2,
-            },
-            "KEY_PREFIX": "menly",
-        }
+
+
+def _redis_cache_config(key_prefix):
+    return {
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": REDIS_URL,
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient",
+            "CONNECTION_POOL_KWARGS": {"max_connections": 50},
+            "SOCKET_CONNECT_TIMEOUT": 2,
+            "SOCKET_TIMEOUT": 2,
+        },
+        "KEY_PREFIX": key_prefix,
     }
+
+
+if REDIS_URL:
+    CACHES = {"default": _redis_cache_config("menly")}
 else:
     CACHES = {
         "default": {
             "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
             "LOCATION": "unique-menu-cache",
         }
+    }
+
+# Los artefactos ML necesitan un backend compartido entre el comando de
+# entrenamiento y los workers web. El cache general conserva su configuración.
+ML_REDIS_CACHE_CONFIGURED = bool(REDIS_URL)
+_ml_file_cache_location = Path(config(
+    "ML_FILE_CACHE_LOCATION",
+    default=str(BASE_DIR / ".ml-cache"),
+))
+if not _ml_file_cache_location.is_absolute():
+    _ml_file_cache_location = BASE_DIR / _ml_file_cache_location
+ML_FILE_CACHE_LOCATION = str(_ml_file_cache_location.resolve())
+if ML_REDIS_CACHE_CONFIGURED:
+    CACHES["ml_redis"] = _redis_cache_config("menly-ml")
+if not IS_PRODUCTION or IS_TESTING:
+    CACHES["ml_file"] = {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": ML_FILE_CACHE_LOCATION,
+        "TIMEOUT": None,
+        "OPTIONS": {"MAX_ENTRIES": 10000, "CULL_FREQUENCY": 3},
     }
 
 REST_FRAMEWORK = {
@@ -320,10 +344,18 @@ REST_FRAMEWORK = {
         "password_reset": "3/hour",
         "public_reservas": "20/hour",
         "public_solicitudes_especiales": "20/hour",
+        "public_pedidos": "30/hour",
+        "public_derechos_datos": "5/hour",
+        "public_recommendations": "60/min",
         "producto_click": "30/min",
         "contacto": "8/hour",
     },
 }
+
+DATA_RIGHTS_RESPONSE_DAYS = config("DATA_RIGHTS_RESPONSE_DAYS", default=30, cast=int)
+ML_ARTIFACT_TTL_SECONDS = config("ML_ARTIFACT_TTL_SECONDS", default=172800, cast=int)
+ML_RECOMMENDATION_MIN_ORDERS = config("ML_RECOMMENDATION_MIN_ORDERS", default=5, cast=int)
+ML_SEGMENTATION_MIN_CUSTOMERS = config("ML_SEGMENTATION_MIN_CUSTOMERS", default=4, cast=int)
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=10),
@@ -370,8 +402,10 @@ LOGGING = {
             "class": "logging.StreamHandler",
         },
         "file": {
-            "class": "logging.FileHandler",
+            "class": "logging.handlers.RotatingFileHandler",
             "filename": BASE_DIR / "django.log",
+            "maxBytes": 5 * 1024 * 1024,
+            "backupCount": 5,
         },
     },
     "root": {
@@ -395,6 +429,7 @@ if SENTRY_DSN:
         sentry_sdk.init(
             dsn=SENTRY_DSN,
             traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "1.0")),
+            send_default_pii=False,
         )
     except ImportError:
         pass
@@ -499,6 +534,9 @@ if not DEBUG and not IS_TESTING:
 
     if not CSRF_TRUSTED_ORIGINS:
         raise RuntimeError("CSRF_TRUSTED_ORIGINS es obligatorio en produccion.")
+
+    if REDIS_URL and not REDIS_URL.startswith("rediss://"):
+        raise RuntimeError("REDIS_URL debe usar TLS (rediss://) en produccion.")
 
     if not ADMIN_URL_PATH:
         raise RuntimeError("ADMIN_URL_PATH no puede estar vacio.")

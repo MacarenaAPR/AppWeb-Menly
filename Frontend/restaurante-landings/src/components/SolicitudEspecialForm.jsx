@@ -4,6 +4,7 @@ export default function SolicitudEspecialForm({
   enviando,
   mensaje,
   error,
+  privacyUrl,
 }) {
   return (
     <section className="reserva-section">
@@ -50,6 +51,11 @@ export default function SolicitudEspecialForm({
           <label className="reserva-message-field">
             <span>Descripción de la solicitud</span>
             <textarea name="descripcion_solicitud" rows="4" required></textarea>
+          </label>
+
+          <label className="legal-acknowledgement">
+            <input type="checkbox" name="acepta_privacidad" required />
+            <span>He leído la <a href={privacyUrl} target="_blank" rel="noreferrer">política de privacidad</a>. Mis datos se usarán para responder esta solicitud.</span>
           </label>
 
           {mensaje && <p className="form-success">{mensaje}</p>}

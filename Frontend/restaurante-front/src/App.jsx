@@ -16,6 +16,7 @@ import PedidosCocina from './pages/PedidosCocina'
 import CocinaActivar from './pages/CocinaActivar'
 import ConfiguracionRestaurante from './pages/Configuracion'
 import SaberMas from './pages/SaberMas'
+import MenlyLegal from './pages/MenlyLegal'
 import Planes from './pages/Planes'
 import RequireRole from './componentes/RequireRole'
 import Footer from './componentes/Footer'
@@ -45,6 +46,7 @@ function MetricasPlaceholder() {
 function AppContent() {
   const location = useLocation();
   const esRutaCocina = location.pathname.startsWith("/pedidos-cocina");
+  const esRutaPublicaConFooterPropio = location.pathname === "/saber-mas" || location.pathname.startsWith("/legal/menly/");
   const adminSession = useAdminInactivity(location.pathname);
 
   return (
@@ -73,6 +75,7 @@ function AppContent() {
             </RequireRole>
           } />
           <Route path="/saber-mas" element={<SaberMas />} />
+          <Route path="/legal/menly/:tipo" element={<MenlyLegal />} />
           <Route path="/planes" element={<Planes />} />
           <Route path="/" element={<Login />} />
           <Route path="/dashboard/:slug" element={<Dashboard />} />
@@ -95,7 +98,7 @@ function AppContent() {
             onLogout={adminSession.closeSession}
           />
         )}
-        {!esRutaCocina && <Footer />}
+        {!esRutaCocina && !esRutaPublicaConFooterPropio && <Footer />}
       </div>
   );
 }

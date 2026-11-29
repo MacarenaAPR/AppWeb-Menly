@@ -165,6 +165,23 @@
   background: rgba(255, 255, 255, 0.14);
 }
 
+.demos-coverflow__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 193, 149, 0.32);
+  border-radius: 999px;
+  padding: 10px 14px;
+  color: #ffd3b5 !important;
+  background: rgba(8, 13, 20, 0.82);
+  font-size: 0.78rem !important;
+  font-weight: 850 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+
 .demos-coverflow__nav {
   position: absolute;
   top: calc(50% - 28px);
@@ -301,6 +318,11 @@
   .demos-coverflow__overlay a {
     width: 100%;
     min-height: 42px;
+  }
+
+  .demos-coverflow__status {
+    width: 100%;
+    justify-content: center;
   }
 
   .demos-coverflow__nav {

@@ -7131,3 +7131,93 @@ class PersonalizacionPedidosBackendTests(BaseTestCase):
             manual["items"][0]["opciones_snapshot"][0]["opciones"][0]["nombre"],
             "Queso extra",
         )
+
+
+class PedidosUnificadosDashboardTests(BaseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_authenticate(user=self.dueno)
+        self.restaurante.pedidos_pos = True
+        self.restaurante.carrito_whatsapp_activo = True
+        self.restaurante.save(update_fields=["pedidos_pos", "carrito_whatsapp_activo"])
+
+    def crear_manual(self, numero, total, estado=PedidoManual.ESTADO_PENDIENTE, restaurante=None):
+        return PedidoManual.objects.create(
+            restaurante=restaurante or self.restaurante,
+            numero_pedido=numero,
+            tipo_entrega=PedidoManual.TIPO_RETIRO,
+            subtotal=total,
+            total=total,
+            estado=estado,
+            creado_por=self.dueno if restaurante is None else None,
+        )
+
+    def crear_whatsapp(self, numero, total, estado=PedidoWhatsApp.ESTADO_RECIBIDO, restaurante=None):
+        return PedidoWhatsApp.objects.create(
+            restaurante=restaurante or self.restaurante,
+            numero_pedido=numero,
+            nombre_cliente="Cliente WhatsApp",
+            telefono_cliente="56911111111",
+            tipo_entrega=PedidoWhatsApp.TIPO_RETIRO_LOCAL,
+            productos_snapshot=[],
+            total=total,
+            estado=estado,
+            mensaje_whatsapp_generado="Pedido",
+            whatsapp_destino="56911111111",
+        )
+
+    def test_listado_unifica_canales_ordena_y_aisla_tenant(self):
+        manual = self.crear_manual(1, 3000)
+        whatsapp = self.crear_whatsapp(2, 5000)
+        externo = self.crear_whatsapp(99, 9000, restaurante=self.otro_restaurante)
+        base = timezone.now()
+        PedidoManual.objects.filter(id=manual.id).update(fecha_creacion=base - timedelta(minutes=2))
+        PedidoWhatsApp.objects.filter(id=whatsapp.id).update(fecha_creacion=base - timedelta(minutes=1))
+        PedidoWhatsApp.objects.filter(id=externo.id).update(fecha_creacion=base)
+
+        response = self.client.get("/api/mi-restaurante/pedidos/unificados/?scope=historico")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 2)
+        self.assertEqual(
+            [(pedido["tipo_origen"], pedido["id"]) for pedido in response.data["results"]],
+            [("whatsapp", whatsapp.id), ("manual", manual.id)],
+        )
+
+    def test_metricas_diarias_consolidan_solo_entregados_sin_duplicar(self):
+        self.crear_manual(1, 3000, PedidoManual.ESTADO_ENTREGADO)
+        self.crear_manual(2, 1200, PedidoManual.ESTADO_PENDIENTE)
+        self.crear_manual(3, 9000, PedidoManual.ESTADO_CANCELADO)
+        self.crear_whatsapp(4, 5000, PedidoWhatsApp.ESTADO_ENTREGADO)
+        self.crear_whatsapp(5, 1400, PedidoWhatsApp.ESTADO_RECIBIDO)
+        self.crear_whatsapp(6, 8000, PedidoWhatsApp.ESTADO_CANCELADO)
+        self.crear_whatsapp(
+            7,
+            99000,
+            PedidoWhatsApp.ESTADO_ENTREGADO,
+            restaurante=self.otro_restaurante,
+        )
+        entregado_hoy = self.crear_manual(8, 2000, PedidoManual.ESTADO_ENTREGADO)
+        PedidoManual.objects.filter(id=entregado_hoy.id).update(
+            fecha_creacion=timezone.now() - timedelta(days=1)
+        )
+        HistorialEstadoPedidoManual.objects.create(
+            pedido=entregado_hoy,
+            estado_anterior=PedidoManual.ESTADO_LISTO,
+            estado_nuevo=PedidoManual.ESTADO_ENTREGADO,
+            usuario=self.dueno,
+        )
+
+        response = self.client.get("/api/mi-restaurante/pedidos/metricas/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        resumen = response.data["resumen_diario_pedidos"]
+        self.assertEqual(resumen["venta_diaria_total"], 10000)
+        self.assertEqual(resumen["venta_diaria_menly"], 5000)
+        self.assertEqual(resumen["venta_diaria_whatsapp"], 5000)
+        self.assertEqual(resumen["ordenes_total"], 6)
+        self.assertEqual(resumen["ordenes_menly"], 3)
+        self.assertEqual(resumen["ordenes_whatsapp"], 3)
+        self.assertEqual(resumen["canceladas_total"], 2)
+        self.assertFalse(resumen["monto_es_ingreso_verificado"])
+        self.assertTrue(resumen["zona_horaria"])

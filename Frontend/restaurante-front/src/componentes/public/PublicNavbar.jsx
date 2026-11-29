@@ -4,10 +4,10 @@ import logoMenly from "../../assets/logoMenly2.png";
 
 const navItems = [
   { label: "Funciones", href: "#funciones" },
+  { label: "KDS", href: "#kds" },
+  { label: "Inteligencia", href: "#inteligencia-comercial" },
   { label: "Planes", href: "#planes" },
-  { label: "Diseño Web", href: "#diseno-web" },
-  { label: "Recursos", href: "#recursos" },
-  { label: "Contacto", href: "#contacto" },
+  { label: "Negocios", href: "#demos-web" },
 ];
 
 const LOGIN_URL = "https://menly.cl/";

@@ -25,13 +25,15 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 from menu.views import menu_api,CustomLoginView, CookieTokenRefreshView, PasswordResetRequestView, ContactoView, ContactoPlanesAPIView, MiRestauranteView,ProductoListView,ProductoUpdateView, ProductoVariantesView, ProductoVarianteDetalleView, ProductoGruposOpcionesView, ProductoGrupoOpcionesDetalleView, GrupoOpcionesOpcionesView, GrupoOpcionesOpcionDetalleView, LogoutView,ProductoCreateView, ActualizarDisponibilidadProductoView, EliminarProductoView, HistorialBitacoraView, HistorialPedidosView
 from menu.views import CrearReservaPublicaView, ReservasDashboardView,UsuariosView, CrearReservaManualView, ActualizarReservaView, ConfiguracionRestauranteView, RestauranteEstadoAperturaView, UploadLogoView, RestaurantePublicoDetalleView, CrearSolicitudEspecialPublicaView, CrearPedidoWhatsAppPublicoView, SeguimientoPedidoWhatsAppPublicoView, SolicitudesEspecialesDashboardView, SolicitudEspecialDetalleDashboardView
 from menu.views import NotificacionesDashboardView, NotificacionesContadorView, NotificacionDetalleView, NotificacionMarcarLeidaView
-from menu.views import PedidosWhatsAppDashboardView, PedidoWhatsAppDetalleDashboardView, PedidoWhatsAppEstadoDashboardView, PedidosEspecialesDashboardView, PedidoEspecialDetalleDashboardView, PedidoEspecialEstadoDashboardView, PedidosManualesDashboardView, PedidoManualDetalleDashboardView, PedidoManualEstadoDashboardView, CocinaActivacionDashboardView, CocinaActivarView, CocinaComandasView, CocinaEstadoView, CocinaComandaEstadoView, CocinaCerrarView, PedidosMetricasDashboardView, MetricasResumenView, ReporteMensualMetricasView, ReporteAnualMetricasView, ReportesMetricasView, ReporteMetricaDetalleView, ReporteMetricaGuardarView, DashboardUltimosPedidosView
+from menu.views import PedidosWhatsAppDashboardView, PedidosUnificadosDashboardView, PedidoWhatsAppDetalleDashboardView, PedidoWhatsAppEstadoDashboardView, PedidosEspecialesDashboardView, PedidoEspecialDetalleDashboardView, PedidoEspecialEstadoDashboardView, PedidosManualesDashboardView, PedidoManualDetalleDashboardView, PedidoManualEstadoDashboardView, CocinaActivacionDashboardView, CocinaActivarView, CocinaComandasView, CocinaEstadoView, CocinaComandaEstadoView, CocinaCerrarView, PedidosMetricasDashboardView, MetricasResumenView, ReporteMensualMetricasView, ReporteAnualMetricasView, ReportesMetricasView, ReporteMetricaDetalleView, ReporteMetricaGuardarView, DashboardUltimosPedidosView
 from menu.views import CategoriasView, CategoriaDetalleView
 from menu.views import MesasView, MesaDetalleView,IconosView
 from menu.views import HorariosView, HorarioDetalleView
 from menu.views import MetodosPagoView, MetodoPagoDetalleView, MetodosPagoPublicosView, ProductoClickView
 from menu.views import RespaldosRestauranteView, UltimoRespaldoRestauranteView
 from menu.views import PushConfigView, PushSubscriptionStatusView, PushSubscriptionView
+from menu.views import DocumentoLegalPublicoView, SolicitudDerechosDatosPublicaView, VerificarSolicitudDerechosDatosView, DocumentosLegalesGestionView, DocumentoLegalGestionDetalleView, SolicitudesDerechosDatosGestionView, SolicitudDerechosDatosGestionDetalleView
+from menu.views import RecomendacionesProductosPublicasView, SegmentacionClientesView
 
 urlpatterns = [
 
@@ -78,6 +80,10 @@ urlpatterns = [
     path("api/solicitudes-especiales/<slug:slug>/", CrearSolicitudEspecialPublicaView.as_view(), name="crear-solicitud-especial-publica"),
     path("api/public/pedidos/seguimiento/<str:tracking_token>/", SeguimientoPedidoWhatsAppPublicoView.as_view(), name="seguimiento-pedido-whatsapp-publico"),
     path("api/pedidos-whatsapp/<slug:slug>/", CrearPedidoWhatsAppPublicoView.as_view(), name="crear-pedido-whatsapp-publico"),
+    path("api/public/restaurantes/<slug:slug>/legal/<str:tipo>/", DocumentoLegalPublicoView.as_view(), name="documento-legal-publico"),
+    path("api/public/restaurantes/<slug:slug>/recomendaciones/", RecomendacionesProductosPublicasView.as_view(), name="recomendaciones-productos-publicas"),
+    path("api/public/restaurantes/<slug:slug>/derechos-datos/", SolicitudDerechosDatosPublicaView.as_view(), name="solicitud-derechos-datos-publica"),
+    path("api/public/derechos-datos/<int:solicitud_id>/verificar/<str:token>/", VerificarSolicitudDerechosDatosView.as_view(), name="verificar-solicitud-derechos-datos"),
     #logoyt
      path("api/logout/", LogoutView.as_view(), name="logout"),
     
@@ -226,6 +232,12 @@ urlpatterns = [
     ),
 
     path(
+        "api/mi-restaurante/pedidos/unificados/",
+        PedidosUnificadosDashboardView.as_view(),
+        name="pedidos-unificados-dashboard"
+    ),
+
+    path(
         "api/mi-restaurante/pedidos/whatsapp/<int:pedido_id>/",
         PedidoWhatsAppDetalleDashboardView.as_view(),
         name="pedido-whatsapp-dashboard-detalle"
@@ -335,12 +347,17 @@ urlpatterns = [
         MetricasResumenView.as_view(),
         name="metricas-resumen"
     ),
+    path("api/mi-restaurante/metricas/segmentacion-clientes/", SegmentacionClientesView.as_view(), name="segmentacion-clientes"),
 
     #SUBIR FOTO
     path("api/mi-restaurante/upload-logo/", UploadLogoView.as_view()),
 
     #CONFIGURACION DEL RESTAURANTE 
     path("api/mi-restaurante/configuracion/", ConfiguracionRestauranteView.as_view()),
+    path("api/mi-restaurante/documentos-legales/", DocumentosLegalesGestionView.as_view(), name="documentos-legales-gestion"),
+    path("api/mi-restaurante/documentos-legales/<int:documento_id>/", DocumentoLegalGestionDetalleView.as_view(), name="documento-legal-gestion-detalle"),
+    path("api/mi-restaurante/derechos-datos/", SolicitudesDerechosDatosGestionView.as_view(), name="derechos-datos-gestion"),
+    path("api/mi-restaurante/derechos-datos/<int:solicitud_id>/", SolicitudDerechosDatosGestionDetalleView.as_view(), name="derechos-datos-gestion-detalle"),
     path("api/mi-restaurante/estado-apertura/", RestauranteEstadoAperturaView.as_view()),
 
 

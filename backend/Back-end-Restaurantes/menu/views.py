@@ -12,6 +12,7 @@ from .serializers import NotificacionSerializer, NotificacionDetalleSerializer
 from .serializers import PedidoWhatsAppCreateSerializer, PedidoWhatsAppDashboardSerializer, PedidoWhatsAppEstadoUpdateSerializer, PedidoWhatsAppSeguimientoPublicoSerializer, PedidoEspecialSerializer, PedidoManualSerializer, PedidoManualSeguimientoPublicoSerializer
 from .serializers import ReporteMetricaSerializer
 from .serializers import PushSubscriptionEndpointSerializer, PushSubscriptionSerializer
+from .serializers import DocumentoLegalSerializer, SolicitudDerechosDatosPublicaSerializer, SolicitudDerechosDatosGestionSerializer
 from .serializers import UsuarioRestauranteCreateSerializer, UsuarioRestauranteUpdateSerializer
 from .serializers import IconoSerializer, RestauranteConfigSerializer, RestaurantePublicoDetalleSerializer, HorarioSerializer, MetodoPagoSerializer, MetodoPagoPublicoSerializer, MesaSerializer, CategoriaSerializer, RespaldoRestauranteSerializer
 from .serializers import serializar_plan_restaurante
@@ -20,7 +21,7 @@ from rest_framework.exceptions import ValidationError as APIValidationError
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework import status
-from .models import UsuarioRestaurante,Icono, Categoria, Restaurante,Producto, ProductoVariante, GrupoOpcionesProducto, OpcionProducto, BitacoraProducto, Reserva, SolicitudEspecial, Notificacion, PedidoWhatsApp, PedidoIdempotencia, PedidoEspecial, PedidoManual, ReporteMetrica, PushSubscription
+from .models import UsuarioRestaurante,Icono, Categoria, Restaurante,Producto, ProductoVariante, GrupoOpcionesProducto, OpcionProducto, BitacoraProducto, Reserva, SolicitudEspecial, Notificacion, PedidoWhatsApp, PedidoIdempotencia, PedidoEspecial, PedidoManual, ReporteMetrica, PushSubscription, DocumentoLegal, RegistroConsentimiento, SolicitudDerechosDatos, EventoAuditoria
 from .models import HorarioAtencion, MetodoPago, Mesa, RespaldoRestaurante
 from django.db.models import Count, F, Max, Q, Prefetch
 from django.utils import timezone
@@ -84,6 +85,10 @@ from menu.services.auth_sessions import (
     parse_remember_me,
     set_admin_refresh_cookie,
 )
+from menu.services.privacidad import crear_solicitud_derechos, documento_publicado, exigir_aviso_privacidad, verificar_solicitud, ip_hash
+from menu.services.ml_access import establecimiento_tiene_acceso_ml
+from menu.services.recomendaciones import recomendar_ids
+from menu.services.segmentacion_clientes import obtener_segmentacion
 
 
 logger = logging.getLogger(__name__)
@@ -119,6 +124,18 @@ class ProductoClickRateThrottle(AnonRateThrottle):
 
 class ContactoRateThrottle(AnonRateThrottle):
     scope = "contacto"
+
+
+class PublicPedidoRateThrottle(AnonRateThrottle):
+    scope = "public_pedidos"
+
+
+class PublicDerechosDatosRateThrottle(AnonRateThrottle):
+    scope = "public_derechos_datos"
+
+
+class PublicRecommendationsRateThrottle(AnonRateThrottle):
+    scope = "public_recommendations"
 
 
 class ReservasPagination(PageNumberPagination):
@@ -1331,6 +1348,10 @@ class CrearReservaPublicaView(APIView):
     def post(self, request, slug):
         restaurante = get_object_or_404(Restaurante, slug=slug)
 
+        politica_privacidad = documento_publicado(restaurante, DocumentoLegal.TIPO_PRIVACIDAD)
+        if politica_privacidad and request.data.get("acepta_privacidad") is not True:
+            return Response({"acepta_privacidad": ["Debes confirmar que leíste la política de privacidad."]}, status=status.HTTP_400_BAD_REQUEST)
+
         if not restaurante.activo:
             logger.info("Reserva publica rechazada por restaurante inactivo", extra={"slug": slug})
             return Response(
@@ -1384,6 +1405,15 @@ class CrearReservaPublicaView(APIView):
                 restaurante=restaurante,
                 estado="pendiente"
             )
+            if politica_privacidad:
+                exigir_aviso_privacidad(
+                    request=request,
+                    restaurante=restaurante,
+                    finalidad=RegistroConsentimiento.FINALIDAD_RESERVA,
+                    origen="reserva_publica",
+                    referencia_id=reserva.id,
+                    titular=serializer.validated_data.get("email") or serializer.validated_data.get("telefono"),
+                )
 
             logger.info("Reserva publica creada", extra={"slug": slug, "reserva_id": reserva.id})
             try:
@@ -1420,6 +1450,10 @@ class CrearSolicitudEspecialPublicaView(APIView):
     def post(self, request, slug):
         restaurante = get_object_or_404(Restaurante, slug=slug)
 
+        politica_privacidad = documento_publicado(restaurante, DocumentoLegal.TIPO_PRIVACIDAD)
+        if politica_privacidad and request.data.get("acepta_privacidad") is not True:
+            return Response({"acepta_privacidad": ["Debes confirmar que leíste la política de privacidad."]}, status=status.HTTP_400_BAD_REQUEST)
+
         if not restaurante.activo:
             logger.info("Solicitud especial rechazada por restaurante inactivo", extra={"slug": slug})
             return Response(
@@ -1449,6 +1483,15 @@ class CrearSolicitudEspecialPublicaView(APIView):
 
         if serializer.is_valid():
             solicitud = serializer.save(restaurante=restaurante, estado="pendiente")
+            if politica_privacidad:
+                exigir_aviso_privacidad(
+                    request=request,
+                    restaurante=restaurante,
+                    finalidad=RegistroConsentimiento.FINALIDAD_SOLICITUD,
+                    origen="solicitud_especial_publica",
+                    referencia_id=solicitud.id,
+                    titular=serializer.validated_data.get("email_contacto"),
+                )
             logger.info(
                 "Solicitud especial publica creada",
                 extra={"slug": slug, "solicitud_id": solicitud.id}
@@ -1486,6 +1529,7 @@ class CrearSolicitudEspecialPublicaView(APIView):
 
 class CrearPedidoWhatsAppPublicoView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [PublicPedidoRateThrottle]
 
     @transaction.atomic
     def post(self, request, slug):
@@ -1493,6 +1537,10 @@ class CrearPedidoWhatsAppPublicoView(APIView):
             Restaurante.objects.select_for_update(),
             slug=slug,
         )
+
+        politica_privacidad = documento_publicado(restaurante, DocumentoLegal.TIPO_PRIVACIDAD)
+        if politica_privacidad and request.data.get("acepta_privacidad") is not True:
+            return Response({"acepta_privacidad": ["Debes confirmar que leíste la política de privacidad."]}, status=status.HTTP_400_BAD_REQUEST)
 
         clave_idempotencia = (request.headers.get("Idempotency-Key") or "").strip()
         if len(clave_idempotencia) > 255:
@@ -1568,6 +1616,15 @@ class CrearPedidoWhatsAppPublicoView(APIView):
                     request_hash=request_hash,
                 )
             pedido = serializer.save()
+            if politica_privacidad:
+                exigir_aviso_privacidad(
+                    request=request,
+                    restaurante=restaurante,
+                    finalidad=RegistroConsentimiento.FINALIDAD_PEDIDO,
+                    origen="pedido_whatsapp",
+                    referencia_id=pedido.id,
+                    titular=serializer.validated_data.get("telefono_cliente"),
+                )
             logger.info(
                 "Pedido WhatsApp publico creado",
                 extra={"slug": slug, "pedido_id": pedido.id}
@@ -1611,6 +1668,202 @@ class SeguimientoPedidoWhatsAppPublicoView(APIView):
             tracking_token=tracking_token
         )
         return Response(PedidoManualSeguimientoPublicoSerializer(pedido_manual).data)
+
+
+class DocumentoLegalPublicoView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request, slug, tipo):
+        if tipo not in {DocumentoLegal.TIPO_PRIVACIDAD, DocumentoLegal.TIPO_TERMINOS}:
+            return Response({"error": "Tipo de documento no válido."}, status=status.HTTP_404_NOT_FOUND)
+        restaurante = get_object_or_404(Restaurante, slug=slug, activo=True)
+        documento = documento_publicado(restaurante, tipo)
+        if not documento:
+            return Response({"error": "Documento no publicado."}, status=status.HTTP_404_NOT_FOUND)
+        data = DocumentoLegalSerializer(documento).data
+        data["responsable"] = {
+            "nombre": restaurante.nombre_empresa,
+            "rut": restaurante.rut,
+            "email": restaurante.email_contacto,
+            "direccion": restaurante.direccion,
+            "ciudad": restaurante.ciudad,
+        }
+        return Response(data)
+
+
+class RecomendacionesProductosPublicasView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [PublicRecommendationsRateThrottle]
+
+    def get(self, request, slug):
+        restaurante = get_object_or_404(
+            Restaurante.objects.select_related("plan"), slug=slug, activo=True
+        )
+        if not establecimiento_tiene_acceso_ml(restaurante):
+            return Response(
+                {"error": "Funcionalidad disponible exclusivamente para el plan Full Pro."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        raw_ids = (request.query_params.get("products") or "").strip()
+        try:
+            seleccionados = list(dict.fromkeys(
+                int(value) for value in raw_ids.split(",") if value.strip()
+            ))
+        except ValueError:
+            return Response({"error": "Identificadores de producto no válidos."}, status=status.HTTP_400_BAD_REQUEST)
+        if len(seleccionados) > 20:
+            return Response({"error": "Demasiados productos en la consulta."}, status=status.HTTP_400_BAD_REQUEST)
+        if seleccionados:
+            propios = Producto.objects.filter(restaurante=restaurante, id__in=seleccionados).count()
+            if propios != len(seleccionados):
+                return Response({"error": "Productos no válidos para este comercio."}, status=status.HTTP_400_BAD_REQUEST)
+        resultado = recomendar_ids(restaurante, seleccionados, limit=4)
+        productos = Producto.objects.filter(
+            restaurante=restaurante,
+            id__in=resultado["ids"],
+            disponible=True,
+            categoria__activa=True,
+        ).select_related("categoria")
+        por_id = {producto.id: producto for producto in productos}
+        payload = []
+        for producto_id in resultado["ids"]:
+            producto = por_id.get(producto_id)
+            if not producto:
+                continue
+            try:
+                imagen_url = producto.imagen.url if producto.imagen else None
+            except Exception:
+                imagen_url = None
+            payload.append({
+                "id": producto.id,
+                "nombre": producto.nombre,
+                "categoria": producto.categoria.nombre,
+                "precio_efectivo": str(producto.precio_efectivo),
+                "imagen_url": imagen_url,
+            })
+        return Response({
+            "source": resultado["source"],
+            "is_ml": resultado["is_ml"],
+            "label": "Recomendación KNN" if resultado["is_ml"] else "Productos populares",
+            "reason": resultado["reason"],
+            "trained_at": resultado["trained_at"],
+            "products": payload,
+        })
+
+
+class SolicitudDerechosDatosPublicaView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [PublicDerechosDatosRateThrottle]
+
+    def post(self, request, slug):
+        restaurante = get_object_or_404(Restaurante, slug=slug, activo=True)
+        if not documento_publicado(restaurante, DocumentoLegal.TIPO_PRIVACIDAD):
+            return Response({"error": "Documento de privacidad no publicado."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        serializer = SolicitudDerechosDatosPublicaSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        datos = dict(serializer.validated_data)
+        datos.pop("acepta_privacidad", None)
+        solicitud = crear_solicitud_derechos(request=request, restaurante=restaurante, datos=datos)
+        return Response(
+            {"id": solicitud.id, "message": "Revisa tu correo para verificar la solicitud."},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class VerificarSolicitudDerechosDatosView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [PublicDerechosDatosRateThrottle]
+
+    def post(self, request, solicitud_id, token):
+        solicitud = get_object_or_404(SolicitudDerechosDatos, pk=solicitud_id)
+        if not verificar_solicitud(solicitud, token):
+            return Response({"error": "Enlace inválido o expirado."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"message": "Solicitud verificada y recibida correctamente."})
+
+
+class DocumentosLegalesGestionView(APIView):
+    permission_classes = [IsAuthenticated, CanManageConfiguracion]
+
+    def get(self, request):
+        restaurante = get_restaurante_actual(request)
+        return Response(DocumentoLegalSerializer(restaurante.documentos_legales.all(), many=True).data)
+
+    def post(self, request):
+        restaurante = get_restaurante_actual(request)
+        serializer = DocumentoLegalSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        documento = serializer.save(restaurante=restaurante, creado_por=request.user)
+        EventoAuditoria.objects.create(
+            restaurante=restaurante,
+            actor=request.user,
+            evento="documento_legal_creado",
+            objeto_tipo="DocumentoLegal",
+            objeto_id=str(documento.id),
+            metadatos={"tipo": documento.tipo, "version": documento.version, "publicado": documento.publicado},
+            ip_hash=ip_hash(request),
+        )
+        return Response(DocumentoLegalSerializer(documento).data, status=status.HTTP_201_CREATED)
+
+
+class DocumentoLegalGestionDetalleView(APIView):
+    permission_classes = [IsAuthenticated, CanManageConfiguracion]
+
+    def patch(self, request, documento_id):
+        restaurante = get_restaurante_actual(request)
+        documento = get_object_or_404(DocumentoLegal, pk=documento_id, restaurante=restaurante)
+        if documento.publicado:
+            return Response(
+                {"error": "Una versión publicada es inmutable. Crea una nueva versión."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        serializer = DocumentoLegalSerializer(documento, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        documento = serializer.save()
+        EventoAuditoria.objects.create(
+            restaurante=restaurante, actor=request.user, evento="documento_legal_actualizado",
+            objeto_tipo="DocumentoLegal", objeto_id=str(documento.id),
+            metadatos={"tipo": documento.tipo, "version": documento.version, "publicado": documento.publicado},
+            ip_hash=ip_hash(request),
+        )
+        return Response(DocumentoLegalSerializer(documento).data)
+
+
+class SolicitudesDerechosDatosGestionView(APIView):
+    permission_classes = [IsAuthenticated, IsDuenoOrAdmin]
+
+    def get(self, request):
+        restaurante = get_restaurante_actual(request)
+        solicitudes = SolicitudDerechosDatos.objects.filter(restaurante=restaurante).exclude(estado="pendiente_verificacion")
+        return Response(SolicitudDerechosDatosGestionSerializer(solicitudes, many=True).data)
+
+
+class SolicitudDerechosDatosGestionDetalleView(APIView):
+    permission_classes = [IsAuthenticated, IsDuenoOrAdmin]
+
+    def patch(self, request, solicitud_id):
+        restaurante = get_restaurante_actual(request)
+        solicitud = get_object_or_404(SolicitudDerechosDatos, pk=solicitud_id, restaurante=restaurante)
+        serializer = SolicitudDerechosDatosGestionSerializer(solicitud, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        solicitud = serializer.save(gestionada_por=request.user)
+        EventoAuditoria.objects.create(
+            restaurante=restaurante, actor=request.user, evento="solicitud_derechos_actualizada",
+            objeto_tipo="SolicitudDerechosDatos", objeto_id=str(solicitud.id),
+            metadatos={"estado": solicitud.estado, "tipo": solicitud.tipo}, ip_hash=ip_hash(request),
+        )
+        if solicitud.estado in {"resuelta", "rechazada"}:
+            send_mail(
+                "Resolución de tu solicitud sobre datos personales",
+                solicitud.respuesta or "Tu solicitud fue procesada. Contacta al comercio para más información.",
+                settings.DEFAULT_FROM_EMAIL,
+                [solicitud.email],
+                fail_silently=False,
+            )
+        return Response(SolicitudDerechosDatosGestionSerializer(solicitud).data)
 
 
 def get_perfil_solicitudes_especiales(request):
@@ -1871,6 +2124,50 @@ class PedidosWhatsAppDashboardView(TenantScopedQuerysetMixin, APIView):
             pedidos,
             lambda page: PedidoWhatsAppDashboardSerializer(page, many=True).data
         )
+
+
+class PedidosUnificadosDashboardView(TenantScopedQuerysetMixin, APIView):
+    permission_classes = [IsAuthenticated, CanManageReservas]
+
+    def get(self, request):
+        restaurante = self.get_restaurante_actual()
+        pedidos = []
+
+        if restaurante.carrito_whatsapp_activo:
+            whatsapp = filtrar_scope_pedidos(
+                request,
+                PedidoWhatsApp.objects.filter(restaurante=restaurante),
+                restaurante,
+            )
+            pedidos.extend(("whatsapp", pedido) for pedido in whatsapp)
+
+        if restaurante.pedidos_pos:
+            manuales = filtrar_scope_pedidos(
+                request,
+                PedidoManual.objects.filter(restaurante=restaurante).prefetch_related("items"),
+                restaurante,
+            )
+            pedidos.extend(("manual", pedido) for pedido in manuales)
+
+        pedidos.sort(
+            key=lambda item: (item[1].fecha_creacion, item[1].id),
+            reverse=True,
+        )
+
+        def serializar(items):
+            resultado = []
+            for tipo, pedido in items:
+                serializer_class = (
+                    PedidoWhatsAppDashboardSerializer
+                    if tipo == "whatsapp"
+                    else PedidoManualSerializer
+                )
+                data = dict(serializer_class(pedido, context={"request": request}).data)
+                data["tipo_origen"] = tipo
+                resultado.append(data)
+            return resultado
+
+        return paginated_response(request, pedidos, serializar)
 
 
 class PedidoWhatsAppDetalleDashboardView(TenantScopedQuerysetMixin, APIView):
@@ -2404,6 +2701,19 @@ class MetricasResumenView(APIView):
                 "No se pudieron cargar las metricas.",
                 status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
+
+
+class SegmentacionClientesView(APIView):
+    permission_classes = [IsAuthenticated, IsDuenoOrAdmin]
+
+    def get(self, request):
+        perfil = get_perfil_activo(request)
+        if not establecimiento_tiene_acceso_ml(perfil.restaurante):
+            return Response(
+                {"error": "Funcionalidad disponible exclusivamente para el plan Full Pro."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return Response(obtener_segmentacion(perfil.restaurante))
 
 
 class ReporteMensualMetricasView(APIView):
@@ -3602,7 +3912,24 @@ class CustomLoginView(TokenObtainPairView):
         def post(self, request, *args, **kwargs):
             response = super().post(request, *args, **kwargs)
             if response.status_code != status.HTTP_200_OK:
+                EventoAuditoria.objects.create(
+                    evento="inicio_sesion_fallido",
+                    metadatos={"motivo": "credenciales_invalidas"},
+                    ip_hash=ip_hash(request),
+                )
                 return response
+
+            perfil = UsuarioRestaurante.objects.filter(
+                user__username__iexact=str(request.data.get("username") or ""),
+                activo=True,
+            ).select_related("user", "restaurante").first()
+            if perfil:
+                EventoAuditoria.objects.create(
+                    restaurante=perfil.restaurante,
+                    actor=perfil.user,
+                    evento="inicio_sesion_exitoso",
+                    ip_hash=ip_hash(request),
+                )
 
             refresh_token = response.data.pop("refresh", None)
             if refresh_token:
@@ -3805,7 +4132,7 @@ class ContactoPlanesView(APIView):
                 except ValidationError:
                     errores["correo"] = "Ingresa un correo válido."
 
-            if datos["plan"] and datos["plan"] not in {"Básico", "Pro", "No estoy seguro"}:
+            if datos["plan"] and datos["plan"] not in {"Básico", "Pro", "Full Pro", "No estoy seguro"}:
                 errores["plan"] = "Selecciona una opción válida."
 
             if errores:
@@ -4021,6 +4348,7 @@ class MiRestauranteView(APIView):
                     **serializar_estado_apertura(restaurante),
                     "imgen_principal": request.build_absolute_uri(restaurante.imgen_principal.url) if restaurante.imgen_principal else None,
                     "plan": serializar_plan_restaurante(restaurante),
+                    "ml_habilitado": establecimiento_tiene_acceso_ml(restaurante),
                     **serializar_flags_restaurante(restaurante),
                 },
                 "cuenta_inactiva": not restaurante.activo,
@@ -4134,6 +4462,7 @@ def menu_api(request, slug):
             "id": restaurante.id,
             "slug": restaurante.slug,
             "abierto": restaurante.abierto,
+            "ml_habilitado": establecimiento_tiene_acceso_ml(restaurante),
             **serializar_estado_apertura(restaurante),
             **serializar_flags_restaurante(restaurante),
         },
@@ -4150,7 +4479,7 @@ class RestaurantePublicoDetalleView(APIView):
 
     def get(self, request, slug):
         restaurante = get_object_or_404(
-            Restaurante.objects.prefetch_related("horarios", "metodos_pago", "imagenes"),
+            Restaurante.objects.select_related("plan").prefetch_related("horarios", "metodos_pago", "imagenes"),
             slug=slug,
         )
 

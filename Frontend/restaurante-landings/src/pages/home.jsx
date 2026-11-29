@@ -202,6 +202,8 @@ export default function Home() {
   const [solicitudEnviando, setSolicitudEnviando] = useState(false);
   const [restauranteInactivo, setRestauranteInactivo] = useState(null);
   const [carrito, setCarrito] = useState([]);
+  const [recomendacionesCarrito, setRecomendacionesCarrito] = useState(null);
+  const [recomendacionesLoading, setRecomendacionesLoading] = useState(false);
   const [pedidoMensaje, setPedidoMensaje] = useState("");
   const [pedidoError, setPedidoError] = useState("");
   const [pedidoEnviando, setPedidoEnviando] = useState(false);
@@ -507,6 +509,15 @@ export default function Home() {
     0
   );
   const totalUnidadesCarrito = carrito.reduce((total, item) => total + item.cantidad, 0);
+  const productosCarritoClave = Array.from(
+    new Set(carrito.map((item) => Number(item.producto_id)).filter(Number.isInteger))
+  ).sort((a, b) => a - b).join(",");
+  const productosCatalogo = categorias.flatMap((categoria) => categoria.productos || []);
+  const productosRecomendados = (recomendacionesCarrito?.products || [])
+    .map((recomendado) => productosCatalogo.find(
+      (producto) => Number(producto.id) === Number(recomendado.id)
+    ))
+    .filter(Boolean);
 
   const handlePedidoWhatsApp = async (e) => {
     e.preventDefault();
@@ -526,6 +537,7 @@ export default function Home() {
         cantidad: item.cantidad,
         opciones: item.opciones || [],
       })),
+      acepta_privacidad: formData.get("acepta_privacidad") === "on",
     };
 
     setPedidoMensaje("");
@@ -664,6 +676,7 @@ export default function Home() {
       hora: formData.get("hora"),
       cantidad_personas: Number(formData.get("cantidad_personas")),
       mensaje: formData.get("mensaje") || "",
+      acepta_privacidad: formData.get("acepta_privacidad") === "on",
     };
 
     try {
@@ -707,6 +720,7 @@ export default function Home() {
       telefono_contacto: String(formData.get("telefono_contacto") || "").trim(),
       email_contacto: String(formData.get("email_contacto") || "").trim(),
       descripcion_solicitud: String(formData.get("descripcion_solicitud") || "").trim(),
+      acepta_privacidad: formData.get("acepta_privacidad") === "on",
     };
 
     const camposRequeridos = [
@@ -1146,6 +1160,31 @@ export default function Home() {
   }, [carritoAbierto, slug]);
 
   useEffect(() => {
+    if (!carritoAbierto || !slug || !productosCarritoClave || restaurante?.ml_habilitado !== true) return undefined;
+
+    let cancelado = false;
+    const timeoutId = window.setTimeout(async () => {
+      setRecomendacionesLoading(true);
+      try {
+        const data = await apiFetch(
+          `/public/restaurantes/${slug}/recomendaciones/?products=${encodeURIComponent(productosCarritoClave)}`,
+          { retries: 0 }
+        );
+        if (!cancelado) setRecomendacionesCarrito(data);
+      } catch {
+        if (!cancelado) setRecomendacionesCarrito(null);
+      } finally {
+        if (!cancelado) setRecomendacionesLoading(false);
+      }
+    }, 180);
+
+    return () => {
+      cancelado = true;
+      window.clearTimeout(timeoutId);
+    };
+  }, [carritoAbierto, productosCarritoClave, restaurante?.ml_habilitado, slug]);
+
+  useEffect(() => {
     if (!modalActivo) return undefined;
 
     const handleKeyDown = (event) => {
@@ -1261,6 +1300,7 @@ export default function Home() {
       ? "reservation-showcase reservation-showcase--una"
       : "reservation-showcase reservation-showcase--dos";
   const carritoWhatsappActivo = restaurante?.carrito_whatsapp_activo === true;
+  const mlHabilitado = restaurante?.ml_habilitado === true;
   const deliveryActivo = restaurante?.delivery_activo === true;
   const descripcionRestaurante = String(
     restaurante?.sobre_nosotros || restaurante?.descripcion || ""
@@ -2350,8 +2390,13 @@ export default function Home() {
                   Desarrollado con Menly
                 </a>
               </p>
+              <nav className="landing-legal-links" aria-label="Información legal">
+                <a href={`/restaurantes/${slug}/legal/privacidad`}>Privacidad</a>
+                <a href={`/restaurantes/${slug}/legal/terminos`}>Términos y condiciones</a>
+              </nav>
             </>
           ) : (
+            <>
             <p>
               © 2026 {restaurante?.nombre_empresa} ·{" "}
               <a
@@ -2363,6 +2408,11 @@ export default function Home() {
                 Desarrollado con Menly
               </a>
             </p>
+            <nav className="landing-legal-links" aria-label="Información legal">
+              <a href={`/restaurantes/${slug}/legal/privacidad`}>Privacidad</a>
+              <a href={`/restaurantes/${slug}/legal/terminos`}>Términos y condiciones</a>
+            </nav>
+            </>
           )}
         </footer>
       </main>
@@ -2430,6 +2480,7 @@ export default function Home() {
                 enviando={enviando}
                 mensaje={mensaje}
                 error={error}
+                privacyUrl={`/restaurantes/${slug}/legal/privacidad`}
               />
             )}
 
@@ -2440,6 +2491,7 @@ export default function Home() {
                 enviando={solicitudEnviando}
                 mensaje={solicitudMensaje}
                 error={solicitudError}
+                privacyUrl={`/restaurantes/${slug}/legal/privacidad`}
               />
             )}
           </section>
@@ -2510,11 +2562,12 @@ export default function Home() {
             </div>
 
             <div className="cart-whatsapp-body">
-              <div className="cart-items">
-                {carrito.length === 0 ? (
-                  <p className="cart-empty">Tu carrito está vacío</p>
-                ) : (
-                  carrito.map((item) => (
+              <div className="cart-items-column">
+                <div className="cart-items">
+                  {carrito.length === 0 ? (
+                    <p className="cart-empty">Tu carrito está vacío</p>
+                  ) : (
+                    carrito.map((item) => (
                     <article key={item.lineId} className="cart-item">
                       <div className="cart-item-detail">
                         <h3>{item.nombre}{item.variantName ? ` — ${item.variantName}` : ""}</h3>
@@ -2576,7 +2629,46 @@ export default function Home() {
                         Eliminar
                       </button>
                     </article>
-                  ))
+                    ))
+                  )}
+                </div>
+
+                {mlHabilitado && carrito.length > 0 && (recomendacionesLoading || productosRecomendados.length > 0) && (
+                  <section className="cart-recommendations" aria-labelledby="cart-recommendations-title">
+                    <div className="cart-recommendations-header">
+                      <div>
+                        <h3 id="cart-recommendations-title">Complementa tu pedido</h3>
+                        <p>
+                          {recomendacionesCarrito?.is_ml
+                            ? "Sugerencias basadas en patrones de pedidos anteriores."
+                            : "Productos populares del local."}
+                        </p>
+                      </div>
+                      {recomendacionesLoading && <span>Cargando...</span>}
+                    </div>
+                    {!recomendacionesLoading && (
+                      <div className="cart-recommendations-grid">
+                        {productosRecomendados.map((producto) => (
+                          <article key={producto.id} className="cart-recommendation-card">
+                            <img src={getProductImage(producto, { width: 180, height: 140 })} alt="" />
+                            <div>
+                              <h4>{producto.nombre}</h4>
+                              {renderPrecioProducto(producto, "cart-recommendation-price")}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCarritoAbierto(false);
+                                handlePromotionClick(producto);
+                              }}
+                            >
+                              Agregar
+                            </button>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                  </section>
                 )}
               </div>
 
@@ -2653,6 +2745,11 @@ export default function Home() {
                   </select>
                 </label>
                 {metodosPagoError && <p className="form-error">{metodosPagoError}</p>}
+
+                <label className="legal-acknowledgement">
+                  <input type="checkbox" name="acepta_privacidad" required />
+                  <span>He leído la <a href={`/restaurantes/${slug}/legal/privacidad`} target="_blank" rel="noreferrer">política de privacidad</a>. Mis datos se usarán para gestionar el pedido.</span>
+                </label>
 
                 <div className="cart-total">
                   <span>{tipoEntregaPedido === "delivery" ? "Total productos:" : "Total"}</span>

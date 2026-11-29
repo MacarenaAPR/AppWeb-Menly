@@ -4,11 +4,15 @@ import { cocinaFetch, readJsonResponse } from "../api";
 import { getKdsPollingConfig } from "../session/kdsAvailability";
 import pedidoCocinaSound from "../assets/sound/Pedido-Cocina.mp3";
 import PedidoProductoOpciones from "../componentes/PedidoProductoOpciones";
+import {
+  ordenarComandasEnPreparacion,
+  retirarComandaConfirmada,
+} from "../utils/kdsOrders";
 import "../styles/Cocina.css";
 
 const estadoLabels = {
-  en_preparacion: "En preparacion",
-  preparando: "En preparacion",
+  en_preparacion: "En preparación",
+  preparando: "En preparación",
   listo: "Listo",
   en_reparto: "En reparto",
   entregado: "Entregado",
@@ -36,13 +40,7 @@ const minutosTranscurridos = (valor) => {
 function ComandaCard({ comanda, onCambiarEstado, actualizando }) {
   const estado = comanda.estado === "preparando" ? "en_preparacion" : comanda.estado;
   const minutos = minutosTranscurridos(comanda.hora_creacion);
-  const siguienteEstado = comanda.transiciones_permitidas?.[0];
-  const acciones = {
-    listo: { estado: "listo", texto: "Marcar listo", icono: "bi-bell" },
-    en_reparto: { estado: "en_reparto", texto: "Entregado al repartidor", icono: "bi-truck" },
-    entregado: { estado: "entregado", texto: "Marcar entregado", icono: "bi-check2-circle" },
-  };
-  const accion = acciones[siguienteEstado];
+  const puedeMarcarListo = comanda.transiciones_permitidas?.includes("listo");
 
   return (
     <article className={`cocina-comanda cocina-comanda-${estado}`}>
@@ -78,18 +76,18 @@ function ComandaCard({ comanda, onCambiarEstado, actualizando }) {
 
       {comanda.observaciones && (
         <p className="cocina-observacion">
-          <strong>Observacion:</strong> {comanda.observaciones}
+          <strong>Observación:</strong> {comanda.observaciones}
         </p>
       )}
 
-      {accion && (
+      {puedeMarcarListo && (
         <button
           type="button"
-          onClick={() => onCambiarEstado(comanda.id, accion.estado)}
+          onClick={() => onCambiarEstado(comanda.id, "listo")}
           disabled={actualizando}
         >
-          <i className={`bi ${accion.icono}`}></i>
-          {actualizando ? "Actualizando..." : accion.texto}
+          <i className="bi bi-bell"></i>
+          {actualizando ? "Actualizando..." : "Marcar listo"}
         </button>
       )}
     </article>
@@ -252,10 +250,10 @@ export default function PedidosCocina() {
     return () => window.clearInterval(relojId);
   }, [sesionInvalida]);
 
-  const agrupadas = useMemo(() => ({
-    en_preparacion: comandas.filter((comanda) => comanda.estado === "en_preparacion" || comanda.estado === "preparando"),
-    listo: comandas.filter((comanda) => comanda.estado === "listo"),
-  }), [comandas]);
+  const comandasEnPreparacion = useMemo(
+    () => ordenarComandasEnPreparacion(comandas),
+    [comandas]
+  );
 
   const cambiarEstado = async (id, estado) => {
     setActualizandoId(id);
@@ -271,7 +269,8 @@ export default function PedidosCocina() {
         `/cocina/comandas/${id}/estado/`,
         "No se pudo actualizar la comanda."
       );
-      await cargarComandas({ silent: true });
+      setComandas((actuales) => retirarComandaConfirmada(actuales, id));
+      void cargarComandas({ silent: true });
     } catch (requestError) {
       if (requestError.status === 401) {
         setSesionInvalida(true);
@@ -355,8 +354,8 @@ export default function PedidosCocina() {
           </p>
         </div>
         <div className="cocina-header-stats">
-          <strong>{comandas.length}</strong>
-          <span>comandas activas</span>
+          <strong aria-live="polite">{comandasEnPreparacion.length}</strong>
+          <span>pedidos pendientes</span>
           <small>Actualizado {ultimaActualizacion ? formatearHora(ultimaActualizacion) : "--:--"}</small>
         </div>
         <button type="button" onClick={cerrarCocina}>
@@ -369,31 +368,21 @@ export default function PedidosCocina() {
 
       <section className="cocina-board">
         <div className="cocina-column">
-          <h2>En preparacion <span>{agrupadas.en_preparacion.length}</span></h2>
-          {agrupadas.en_preparacion.length === 0 ? (
-            <p className="cocina-empty">Sin comandas en preparacion.</p>
-          ) : agrupadas.en_preparacion.map((comanda) => (
-            <ComandaCard
-              key={comanda.id}
-              comanda={comanda}
-              onCambiarEstado={cambiarEstado}
-              actualizando={actualizandoId === comanda.id}
-            />
-          ))}
-        </div>
-
-        <div className="cocina-column cocina-column-listo">
-          <h2>Listos <span>{agrupadas.listo.length}</span></h2>
-          {agrupadas.listo.length === 0 ? (
-            <p className="cocina-empty">Sin comandas listas.</p>
-          ) : agrupadas.listo.map((comanda) => (
-            <ComandaCard
-              key={comanda.id}
-              comanda={comanda}
-              onCambiarEstado={cambiarEstado}
-              actualizando={actualizandoId === comanda.id}
-            />
-          ))}
+          <h2>Pedidos en preparación <span>{comandasEnPreparacion.length}</span></h2>
+          {comandasEnPreparacion.length === 0 ? (
+            <p className="cocina-empty">No hay pedidos pendientes en cocina</p>
+          ) : (
+            <div className="cocina-orders-grid">
+              {comandasEnPreparacion.map((comanda) => (
+                <ComandaCard
+                  key={comanda.id}
+                  comanda={comanda}
+                  onCambiarEstado={cambiarEstado}
+                  actualizando={actualizandoId === comanda.id}
+                />
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </main>

@@ -2,7 +2,7 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework.exceptions import AuthenticationFailed
 from .models import UsuarioRestaurante,ImagenRestaurante, HorarioAtencion, MetodoPago, Mesa, RespaldoRestaurante
 from rest_framework import serializers
-from .models import Producto, ProductoVariante, GrupoOpcionesProducto, OpcionProducto, Categoria, Reserva, Restaurante, Plan, Icono, SolicitudEspecial, Notificacion, PedidoWhatsApp, PedidoEspecial, PedidoManual, PedidoManualItem, ReporteMetrica, PushSubscription
+from .models import Producto, ProductoVariante, GrupoOpcionesProducto, OpcionProducto, Categoria, Reserva, Restaurante, Plan, Icono, SolicitudEspecial, Notificacion, PedidoWhatsApp, PedidoEspecial, PedidoManual, PedidoManualItem, ReporteMetrica, PushSubscription, DocumentoLegal, SolicitudDerechosDatos
 from .utils import crear_notificacion_pedido_especial
 from .services.pedidos_whatsapp import (
     MAX_CANTIDAD_PEDIDO_MANUAL,
@@ -19,6 +19,7 @@ from .services.pedidos_whatsapp import (
     obtener_whatsapp_destino,
 )
 from .services.estado_restaurante import calcular_estado_abierto, calcular_estado_restaurante
+from .services.ml_access import establecimiento_tiene_acceso_ml
 from .services.estados_pedidos import obtener_transiciones_permitidas
 from .services.secuencia_pedidos import obtener_siguiente_numero_pedido
 from .services.webpush_endpoints import validate_webpush_endpoint
@@ -98,7 +99,7 @@ class ContactoPlanesSerializer(serializers.Serializer):
         error_messages={"blank": "La ciudad es obligatoria.", "required": "La ciudad es obligatoria."},
     )
     plan_interes = serializers.ChoiceField(
-        choices=["Básico", "Pro", "No estoy seguro"],
+        choices=["Básico", "Pro", "Full Pro", "No estoy seguro"],
         required=True,
         error_messages={
             "blank": "Selecciona un plan de interés.",
@@ -413,6 +414,7 @@ class RestauranteConfigSerializer(serializers.ModelSerializer):
     plan = serializers.SerializerMethodField()
     abierto_ahora = serializers.SerializerMethodField()
     estado_apertura = serializers.SerializerMethodField()
+    ml_habilitado = serializers.SerializerMethodField()
 
     class Meta:
         model = Restaurante
@@ -440,6 +442,7 @@ class RestauranteConfigSerializer(serializers.ModelSerializer):
             "logo",
             "logo_url",
             "plan",
+            "ml_habilitado",
             "reservas_activas",
             "solicitudes_especiales_activas",
             "carrito_whatsapp_activo",
@@ -454,6 +457,7 @@ class RestauranteConfigSerializer(serializers.ModelSerializer):
             "pedidos_pos",
             "metricas_activas",
             "plan",
+            "ml_habilitado",
             "abierto_ahora",
             "estado_apertura",
             "apertura_excepcional_hasta",
@@ -470,6 +474,9 @@ class RestauranteConfigSerializer(serializers.ModelSerializer):
 
     def get_plan(self, obj):
         return serializar_plan_restaurante(obj)
+
+    def get_ml_habilitado(self, obj):
+        return establecimiento_tiene_acceso_ml(obj)
 
     def get_abierto_ahora(self, obj):
         return calcular_estado_abierto(obj)
@@ -495,6 +502,7 @@ class RestaurantePublicoDetalleSerializer(serializers.ModelSerializer):
     imagenes = serializers.SerializerMethodField()
     abierto_ahora = serializers.SerializerMethodField()
     estado_apertura = serializers.SerializerMethodField()
+    ml_habilitado = serializers.SerializerMethodField()
 
     class Meta:
         model = Restaurante
@@ -532,6 +540,7 @@ class RestaurantePublicoDetalleSerializer(serializers.ModelSerializer):
             "pedidos_pos",
             "metricas_activas",
             "slogan",
+            "ml_habilitado",
         ]
 
     def get_logo_url(self, obj):
@@ -562,8 +571,13 @@ class RestaurantePublicoDetalleSerializer(serializers.ModelSerializer):
 
     def get_estado_apertura(self, obj):
         return calcular_estado_restaurante(obj)
+
+    def get_ml_habilitado(self, obj):
+        return establecimiento_tiene_acceso_ml(obj)
     
 class ReservaPublicaSerializer(serializers.ModelSerializer):
+    acepta_privacidad = serializers.BooleanField(write_only=True, required=False, default=False)
+
     class Meta:
         model = Reserva
         fields = [
@@ -575,11 +589,18 @@ class ReservaPublicaSerializer(serializers.ModelSerializer):
             "hora",
             "cantidad_personas",
             "mensaje",
+            "acepta_privacidad",
         ]
+
+    def create(self, validated_data):
+        validated_data.pop("acepta_privacidad", None)
+        return super().create(validated_data)
+
 
 
 class SolicitudEspecialPublicaSerializer(serializers.ModelSerializer):
     restaurante_id = serializers.IntegerField(write_only=True, required=False)
+    acepta_privacidad = serializers.BooleanField(write_only=True, required=False, default=False)
 
     class Meta:
         model = SolicitudEspecial
@@ -594,6 +615,7 @@ class SolicitudEspecialPublicaSerializer(serializers.ModelSerializer):
             "descripcion_solicitud",
             "estado",
             "fecha_creacion",
+            "acepta_privacidad",
         ]
         read_only_fields = ["id", "estado", "fecha_creacion"]
 
@@ -612,8 +634,10 @@ class SolicitudEspecialPublicaSerializer(serializers.ModelSerializer):
 
         return data
 
+
     def create(self, validated_data):
         validated_data.pop("restaurante_id", None)
+        validated_data.pop("acepta_privacidad", None)
         return super().create(validated_data)
 
 
@@ -638,6 +662,7 @@ class PedidoWhatsAppCreateSerializer(serializers.Serializer):
     direccion_entrega = serializers.CharField(required=False, allow_blank=True, trim_whitespace=True)
     metodo_pago_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     productos = PedidoWhatsAppProductoInputSerializer(many=True)
+    acepta_privacidad = serializers.BooleanField(write_only=True, required=False, default=False)
 
     def validate(self, data):
         restaurante = self.context["restaurante"]
@@ -713,6 +738,7 @@ class PedidoWhatsAppCreateSerializer(serializers.Serializer):
 
     def create(self, validated_data):
         restaurante = self.context["restaurante"]
+        validated_data.pop("acepta_privacidad", None)
         return crear_pedido_whatsapp(
             restaurante,
             dict(validated_data),
@@ -749,6 +775,38 @@ class PedidoWhatsAppCreateSerializer(serializers.Serializer):
                 self.generar_whatsapp_url(pedido.whatsapp_destino, pedido.mensaje_whatsapp_generado)
             ),
         }
+
+
+class DocumentoLegalSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DocumentoLegal
+        fields = ["id", "tipo", "version", "titulo", "contenido", "publicado", "vigente_desde", "fecha_actualizacion"]
+        read_only_fields = ["id", "fecha_actualizacion"]
+
+
+class SolicitudDerechosDatosPublicaSerializer(serializers.ModelSerializer):
+    acepta_privacidad = serializers.BooleanField(write_only=True)
+
+    class Meta:
+        model = SolicitudDerechosDatos
+        fields = ["tipo", "nombre", "email", "identificador_referencia", "detalle", "acepta_privacidad"]
+
+    def validate_acepta_privacidad(self, value):
+        if value is not True:
+            raise serializers.ValidationError("Debes confirmar que leíste la política de privacidad.")
+        return value
+
+
+class SolicitudDerechosDatosGestionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SolicitudDerechosDatos
+        fields = ["id", "tipo", "nombre", "email", "identificador_referencia", "detalle", "estado", "verificada_en", "plazo_respuesta_en", "respuesta", "fecha_creacion", "fecha_actualizacion"]
+        read_only_fields = ["id", "tipo", "nombre", "email", "identificador_referencia", "detalle", "verificada_en", "plazo_respuesta_en", "fecha_creacion", "fecha_actualizacion"]
+
+    def validate_estado(self, value):
+        if value not in {"en_revision", "resuelta", "rechazada"}:
+            raise serializers.ValidationError("Transición de estado no permitida.")
+        return value
 
 
 class PedidoWhatsAppDashboardSerializer(serializers.ModelSerializer):

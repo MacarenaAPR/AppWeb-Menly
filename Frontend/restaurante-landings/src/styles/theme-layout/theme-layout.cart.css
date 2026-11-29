@@ -66,6 +66,82 @@
   display: grid;
   gap: 12px
 }
+.cart-items-column {
+  display: grid;
+  min-width: 0;
+  gap: 18px
+}
+.cart-recommendations {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border)
+}
+.cart-recommendations-header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px
+}
+.cart-recommendations-header h3,
+.cart-recommendations-header p,
+.cart-recommendation-card h4 {
+  margin: 0
+}
+.cart-recommendations-header h3 {
+  font-size: 1.08rem
+}
+.cart-recommendations-header p,
+.cart-recommendations-header span {
+  margin-top: 4px;
+  color: var(--color-text-secondary);
+  font-size: .78rem
+}
+.cart-recommendations-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px
+}
+.cart-recommendation-card {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface)
+}
+.cart-recommendation-card img {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  object-fit: cover
+}
+.cart-recommendation-card h4 {
+  overflow: hidden;
+  font-size: .9rem;
+  text-overflow: ellipsis;
+  white-space: nowrap
+}
+.cart-recommendation-price {
+  color: var(--color-secondary);
+  font-size: .82rem;
+  font-weight: 800
+}
+.cart-recommendation-card button {
+  min-height: 34px;
+  padding: 7px 10px;
+  border: 1px solid var(--btn-borde-carrito);
+  border-radius: 999px;
+  background: var(--btn-background-carrito);
+  color: var(--btn-text-carrito);
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 800;
+  cursor: pointer
+}
 .cart-empty {
   margin: 0;
   padding: 18px;

@@ -15,6 +15,7 @@ import Impresion from "../componentes/configuraciones/impresion";
 import RespaldoSeguridad from "../componentes/configuraciones/respaldoyseguridad";
 import IntegracionesConfig from "../componentes/configuraciones/integraciones";
 import SistemaConfig from "../componentes/configuraciones/sistema";
+import LegalPrivacidadConfig from "../componentes/configuraciones/legalprivacidad";
 import { authFetch } from "../api";
 import { getRolActual, permisosPorRol } from "../utils/permisos";
 import { tieneSesionAdmin } from "../session/adminSession";
@@ -76,6 +77,7 @@ export default function ConfiguracionRestaurante() {
     ...(permisos.isDueno ? [{ id: "notificaciones", icon: "bi bi-bell", text: "Notificaciones" }] : []),
     { id: "impresion", icon: "bi bi-printer", text: "Impresión" },
     { id: "seguridad", icon: "bi bi-shield-check", text: "Respaldo y seguridad" },
+    { id: "legal", icon: "bi bi-file-earmark-lock", text: "Privacidad y documentos legales" },
     ...(permisos.isDueno ? [{ id: "integraciones", icon: "bi bi-puzzle", text: "Integraciones" }] : []),
     ...(permisos.isDueno ? [{ id: "sistema", icon: "bi bi-display", text: "Sistema" }] : []),
   ];
@@ -137,6 +139,7 @@ export default function ConfiguracionRestaurante() {
                 {seccionActiva === "notificaciones" && <NotificacionesConfig />}
                 {seccionActiva === "impresion" && <Impresion/>}
                 {seccionActiva === "seguridad" && <RespaldoSeguridad />}
+                {seccionActiva === "legal" && <LegalPrivacidadConfig restaurante={restaurante} readOnly={!permisos.canEditConfigCritica} />}
                 {seccionActiva === "integraciones" && <IntegracionesConfig />}
                 {seccionActiva === "sistema" && <SistemaConfig />}
               {seccionActiva === "info" && (

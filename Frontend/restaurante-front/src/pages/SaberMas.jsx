@@ -2,18 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "bootstrap-icons/font/bootstrap-icons.css";
 import PublicNavbar from "../componentes/public/PublicNavbar";
-import FeatureFlipCard from "../componentes/public/FeatureFlipCard";
 import DemosCoverflow from "../componentes/public/DemosCoverflow";
 import "../styles/SaberMas.css";
-import demosmash from "../assets/demo-smash-house.png";
-import demobakry from "../assets/demo-bakry.png";
-import demosmarea from "../assets/demo-marea-azul.png";
+import demoSmashHouse from "../assets/demo-smash-house-real.webp";
+import demoLaAsesina from "../assets/demo-la-asesina-real.webp";
+import demoMariaIgnacia from "../assets/demo-maria-ignacia-real.webp";
+import kdsReal from "../assets/kds-real.webp";
 import previewPanel from "../assets/recursologin1.png";
 import previewCarta from "../assets/recursologin3.png";
 import previewWeb from "../assets/recursologin2.png";
-import recursometrica from "../assets/recursometrica.png";
-import recursodashboard from "../assets/recursodashboard.png";
-import recursoproductos from "../assets/recursoproductos.png";
 import logoMenly from "../assets/logoMenly2.png";
 import recursopersona from "../assets/recursopersona.png";
 
@@ -47,66 +44,80 @@ const problemasSoluciones = [
   },
 ];
 
-const funcionCards = [
+const featureGroups = [
   {
-    title: "Menú Digital QR",
-    icon: "bi-qr-code",
-    description: "Comparte tu carta mediante un código QR o enlace para que tus clientes puedan verla desde cualquier dispositivo.",
-    image: previewCarta,
+    id: "ventas",
+    title: "Digitalización y ventas",
+    icon: "bi-shop-window",
+    description: "Convierte tu carta y tu atención en una experiencia digital fácil de compartir y administrar.",
+    features: [
+      "Tienda digital personalizada y menú QR",
+      "Catálogo organizado por categorías",
+      "Carrito de pedidos por WhatsApp",
+      "Reservas y solicitudes especiales online",
+      "Promociones, descuentos y productos destacados",
+      "Variantes y extras de productos",
+      "Retiro, domicilio y consumo en local",
+      "Horarios, apertura y cierre de la tienda",
+    ],
   },
   {
-    title: "Reservas Online",
-    icon: "bi-calendar-check",
-    description: "Recibe solicitudes de reserva, revisa la información del cliente y organiza confirmaciones desde el panel.",
-    image: recursodashboard,
+    id: "operacion",
+    title: "Gestión operativa",
+    icon: "bi-kanban",
+    description: "Centraliza el trabajo diario y entrega a cada persona las herramientas que necesita.",
+    features: [
+      "Dashboard administrativo",
+      "Productos y categorías",
+      "Pedidos manuales, seguimiento y estados",
+      "Pantalla de cocina KDS",
+      "Pedidos en preparación y listos",
+      "Usuarios, roles y permisos",
+      "Notificaciones de nuevos pedidos",
+      "Gestión de turnos y bitácora de actividades",
+    ],
   },
   {
-    title: "Pedidos por WhatsApp",
-    icon: "bi-whatsapp",
-    description: "Permite que tus clientes armen pedidos claros y los envíen por WhatsApp con toda la información ordenada.",
-    image: previewWeb,
+    id: "metricas",
+    title: "Métricas y análisis",
+    icon: "bi-graph-up-arrow",
+    description: "Lee el rendimiento del negocio con información comercial trazable desde el panel.",
+    features: [
+      "Estadísticas de ventas",
+      "Productos más vendidos y más visitados",
+      "Métricas diarias, semanales y mensuales",
+      "Reportes comerciales e históricos",
+      "Reportes descargables disponibles según el plan",
+    ],
   },
   {
-    title: "Solicitudes Especiales",
-    icon: "bi-chat-square-heart",
-    description: "Gestiona eventos, cotizaciones, pedidos personalizados y solicitudes fuera de carta sin perder contexto.",
-    image: recursodashboard,
+    id: "inteligencia",
+    title: "Inteligencia comercial",
+    icon: "bi-cpu",
+    description: "Aprovecha el historial propio de cada establecimiento para descubrir patrones y oportunidades.",
+    badge: "Exclusivo Full Pro",
+    features: [
+      "Recomendaciones de productos mediante KNN",
+      "Venta cruzada con productos complementarios",
+      "Segmentación de clientes mediante K-Means",
+      "Análisis RFM: recencia, frecuencia y monto",
+      "Identificación de clientes de alto valor y en riesgo",
+      "Análisis de patrones de compra",
+    ],
   },
   {
-    title: "Dashboard Administrativo",
-    icon: "bi-speedometer2",
-    description: "Centraliza productos, pedidos, reservas, solicitudes y métricas en una vista clara para operar mejor.",
-    image: previewPanel,
-  },
-  {
-    title: "Estadísticas",
-    icon: "bi-bar-chart",
-    description: "Revisa señales clave del negocio como productos más vistos, más vendidos y rendimiento general.",
-    image: recursometrica,
-  },
-  {
-    title: "Gestión de Productos",
-    icon: "bi-box-seam",
-    description: "Crea, edita, destaca y controla la disponibilidad de productos de forma rápida y ordenada.",
-    image: recursoproductos,
-  },
-  {
-    title: "Gestión de Categorías",
-    icon: "bi-tags",
-    description: "Organiza tu menú por categorías para que el cliente encuentre rápido lo que busca.",
-    image: recursoproductos,
-  },
-  {
-    title: "Seguimiento de Pedidos",
-    icon: "bi-list-check",
-    description: "Mantén estados y seguimiento para atender cada solicitud con menos fricción operativa.",
-    image: recursodashboard,
-  },
-  {
-    title: "Panel Responsive",
-    icon: "bi-phone",
-    description: "Administra Menly desde escritorio, tablet o celular con una experiencia adaptable.",
-    image: previewPanel,
+    id: "seguridad",
+    title: "Seguridad y privacidad",
+    icon: "bi-shield-check",
+    description: "Protege la operación con límites claros entre establecimientos y accesos controlados.",
+    features: [
+      "Aislamiento de datos por establecimiento",
+      "Control de acceso mediante roles y permisos",
+      "Protección de datos personales",
+      "Comunicaciones cifradas en producción",
+      "Documentos legales versionados y registro de consentimiento",
+      "Solicitudes de derechos con verificación y trazabilidad",
+    ],
   },
 ];
 
@@ -141,11 +152,12 @@ const planes = [
     texto: "Ideal para comenzar tu presencia digital.",
     url: "https://wa.me/56988424939?text=Hola%2C%20quiero%20informaci%C3%B3n%20sobre%20el%20Plan%20B%C3%A1sico%20de%20Menly",
     items: [
-      "Landing web + Menu Digital QR",
+      "Tienda digital personalizada y menú QR",
       "Carrito de pedidos por WhatsApp",
-      "Reservas Online",
-      "Gestión completa del menú y productos",
-      "Dashboard con estadísticas esenciales",
+      "Reservas online",
+      "Gestión de menú, productos y categorías",
+      "Estadísticas esenciales",
+      "Configuración de la tienda",
     ],
   },
   {
@@ -156,10 +168,30 @@ const planes = [
     url: "https://wa.me/56988424939?text=Hola%2C%20quiero%20informaci%C3%B3n%20sobre%20el%20Plan%20Pro%20de%20Menly",
     items: [
       "Todo lo del plan Básico",
-      "Seguimiento de pedidos y estados en tiempo real",
-      "Dashboard avanzado con métricas y reportes",
-      "Solicitudes especiales y gestión completa",
-      "Soporte prioritario",
+      "Gestión avanzada y registro manual de pedidos",
+      "Seguimiento de pedidos y estados",
+      "Pantalla de cocina KDS",
+      "Métricas comerciales y reportes históricos",
+      "Solicitudes especiales y notificaciones",
+      "Usuarios, roles, permisos y bitácora",
+    ],
+  },
+  {
+    nombre: "Full Pro",
+    slug: "full_pro",
+    precio: "Consultar precio",
+    texto: "Inteligencia comercial para crecer con los datos reales de tu restaurante.",
+    destacado: true,
+    badge: "Inteligencia comercial",
+    url: "https://wa.me/56988424939?text=Hola%2C%20quiero%20informaci%C3%B3n%20sobre%20el%20Plan%20Full%20Pro%20de%20Menly",
+    items: [
+      "Todo lo del plan Pro",
+      "Recomendaciones inteligentes de productos mediante Machine Learning",
+      "Venta cruzada automatizada",
+      "Segmentación inteligente de clientes",
+      "Análisis RFM del comportamiento de compra",
+      "Clientes de alto valor y clientes en riesgo",
+      "Análisis de patrones de consumo",
     ],
   },
 ];
@@ -224,38 +256,28 @@ const preguntasFrecuentes = [
   ["¿Las reservas llegan en tiempo real?", "Las solicitudes quedan registradas para que puedas revisarlas, confirmarlas y gestionarlas."],
   ["¿Qué incluye el soporte?", "Incluye orientación inicial, ayuda de configuración y acompañamiento según el plan contratado."],
   ["¿Puedo cambiar de plan más adelante?", "Sí. Puedes partir con un plan y crecer cuando tu negocio necesite más herramientas."],
-  ["¿Hay permanencia mínima?", "No hay contratos de permanencia. Puedes cambiar de plan cuando quieras."],
   ["¿Cómo solicito una demostración?", "Puedes solicitar una demo desde cualquier botón de contacto y coordinamos una revisión guiada."],
 ];
 
-const recursos = [
-  {
-    icono: "bi-journal-text",
-    titulo: "Guías de uso",
-    texto: "Aprende a configurar Menly paso a paso.",
-  },
-  {
-    icono: "bi-life-preserver",
-    titulo: "Centro de ayuda",
-    texto: "Resuelve tus dudas rápidamente.",
-  },
-  {
-    icono: "bi-stars",
-    titulo: "Próximas funcionalidades",
-    texto: "Conoce las mejoras que estamos desarrollando.",
-  },
-
-  {
-    icono: "bi-megaphone",
-    titulo: "Actualizaciones",
-    texto: "Descubre las novedades de cada versión.",
-  },
-];
-
 const demos = [
-  { nombre: "Bakry Menly", categoria: "Cafe y brunch", url: "https://bakry.menly.cl", img: demobakry },
-  { nombre: "Smash House", categoria: "Hamburguesería", url: "https://smash-house.menly.cl", img: demosmash },
-  { nombre: "Marea Azul", categoria: "Restaurante", url: "https://marea-azul.menly.cl", img: demosmarea },
+  {
+    nombre: "María Ignacia — Dulcería de Autor",
+    categoria: "Dulcería y banquetería",
+    url: "https://dulceria-de-autor.menly.cl/",
+    img: demoMariaIgnacia,
+  },
+  {
+    nombre: "La Asesina Mata tu Hambre",
+    categoria: "Comida rápida",
+    url: "https://laasesina-matatuhambre.menly.cl/",
+    img: demoLaAsesina,
+  },
+  {
+    nombre: "Smash House",
+    categoria: "Hamburguesería",
+    url: "https://smash-house.menly.cl/",
+    img: demoSmashHouse,
+  },
 ];
 
 import recursopizzeria from "../assets/recursopizzeria.png";
@@ -273,28 +295,46 @@ const rubrosGastronomicos = [
 
 const RUBROS_AUTOPLAY_MS = 3600;
 
-const footerLinks = [
-  ["Funciones", "funciones"],
-  ["Planes", "planes"],
-  ["Diseño Web", "diseno-web"],
-  ["Recursos", "recursos"],
-  ["Contacto", "contacto"],
-];
-
-const socialLinks = [
-  ["Instagram", "bi-instagram", "#"],
-  ["Facebook", "bi-facebook", "#"],
-  ["TikTok", "bi-tiktok", "#"],
-  ["YouTube", "bi-youtube", "#"],
+const footerGroups = [
+  {
+    title: "Producto",
+    links: [
+      ["Funcionalidades", "#funciones"],
+      ["Planes", "#planes"],
+      ["Pantalla de cocina KDS", "#kds"],
+      ["Inteligencia comercial", "#inteligencia-comercial"],
+      ["Diseño web", "#diseno-web"],
+    ],
+  },
+  {
+    title: "Recursos",
+    links: [
+      ["Negocios que utilizan Menly", "#demos-web"],
+      ["Preguntas frecuentes", "#preguntas-frecuentes"],
+      ["Contacto", "#contacto"],
+      ["Soporte", WHATSAPP_GENERAL],
+    ],
+  },
+  {
+    title: "Información legal",
+    links: [
+      ["Términos y condiciones", "/legal/menly/terminos"],
+      ["Política de privacidad", "/legal/menly/privacidad"],
+      ["Derechos sobre datos personales", "/legal/menly/derechos"],
+      ["Política de cookies", "/legal/menly/cookies"],
+      ["Contacto de privacidad", "/legal/menly/contacto-privacidad"],
+    ],
+  },
 ];
 
 export default function SaberMas() {
   const [openFaq, setOpenFaq] = useState(null);
-  const [activeFeature, setActiveFeature] = useState(null);
+  const [activeFeature, setActiveFeature] = useState("ventas");
   const [activeRubro, setActiveRubro] = useState(0);
   const [isRubroInteracting, setIsRubroInteracting] = useState(false);
   const rubroDragStartX = useRef(null);
   const navigate = useNavigate();
+  const activeFeatureGroup = featureGroups.find((group) => group.id === activeFeature) || featureGroups[0];
 
   const abrirPlan = () => {
     navigate("/planes");
@@ -340,6 +380,36 @@ export default function SaberMas() {
     rubroDragStartX.current = null;
     setIsRubroInteracting(false);
   };
+
+  useEffect(() => {
+    const previousTitle = document.title;
+    const description = "Menly digitaliza negocios gastronómicos con tienda online, menú QR, pedidos, reservas, KDS, métricas e inteligencia comercial.";
+    let metaDescription = document.querySelector('meta[name="description"]');
+    const previousDescription = metaDescription?.getAttribute("content") || "";
+
+    document.title = "Menly | Tienda digital, KDS, métricas e inteligencia comercial";
+    if (!metaDescription) {
+      metaDescription = document.createElement("meta");
+      metaDescription.setAttribute("name", "description");
+      document.head.appendChild(metaDescription);
+    }
+    metaDescription.setAttribute("content", description);
+
+    return () => {
+      document.title = previousTitle;
+      if (metaDescription) metaDescription.setAttribute("content", previousDescription);
+    };
+  }, []);
+
+  useEffect(() => {
+    const sectionId = window.location.hash.replace(/^#/, "");
+    if (!sectionId) return undefined;
+
+    const frameId = window.requestAnimationFrame(() => {
+      document.getElementById(sectionId)?.scrollIntoView({ block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, []);
 
   useEffect(() => {
     if (isRubroInteracting) return undefined;
@@ -432,18 +502,42 @@ export default function SaberMas() {
             <h2>Funciones diseñadas para vender, ordenar y medir mejor</h2>
           </div>
 
-          <div className="saber-feature-suite__grid">
-            {funcionCards.map((funcion, index) => (
-              <FeatureFlipCard
-                key={funcion.title}
-                {...funcion}
-                isActive={activeFeature === index}
-                onToggle={() => setActiveFeature(activeFeature === index ? null : index)}
-                accordionId={`saber-feature-accordion-${index}`}
-              />
+          <div className="saber-feature-categories" role="tablist" aria-label="Categorías de funcionalidades">
+            {featureGroups.map((group) => (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeFeature === group.id}
+                className={activeFeature === group.id ? "is-active" : ""}
+                key={group.id}
+                onClick={() => setActiveFeature(group.id)}
+              >
+                <i className={`bi ${group.icon}`} aria-hidden="true"></i>
+                <span>{group.title}</span>
+                {group.badge && <small>{group.badge}</small>}
+              </button>
             ))}
           </div>
-        </div>
+
+          <article className="saber-feature-category-panel" role="tabpanel">
+            <div className="saber-feature-category-panel__intro">
+              <span><i className={`bi ${activeFeatureGroup.icon}`} aria-hidden="true"></i></span>
+              <div>
+                {activeFeatureGroup.badge && <small>{activeFeatureGroup.badge}</small>}
+                <h3>{activeFeatureGroup.title}</h3>
+                <p>{activeFeatureGroup.description}</p>
+              </div>
+            </div>
+            <ul>
+              {activeFeatureGroup.features.map((feature) => (
+                <li key={feature}>
+                  <i className="bi bi-check2-circle" aria-hidden="true"></i>
+                  <span>{feature}</span>
+                </li>
+              ))}
+            </ul>
+          </article>
+          </div>
 
         <div className="saber-timeline-block">
           <div className="saber-section__heading saber-section__heading--center">
@@ -464,6 +558,62 @@ export default function SaberMas() {
             ))}
           </div>
         </div>
+      </section>
+
+      <section className="saber-section saber-kds-section" id="kds">
+        <div className="saber-kds-visual">
+          <div className="saber-kds-visual__copy">
+            <span className="saber-kicker">Pantalla de cocina KDS</span>
+            <h2>Organiza tu cocina y controla cada pedido</h2>
+            <p>
+              Centraliza los pedidos de tu negocio en una pantalla de cocina, visualiza su estado y facilita la coordinación entre la recepción y la preparación.
+            </p>
+            <span className="saber-availability-badge">Disponible en Pro y Full Pro</span>
+            <ul>
+              {[
+                "Visualización de pedidos pendientes",
+                "Organización de pedidos en cocina",
+                "Seguimiento de estados",
+                "Actualización de pedidos",
+                "Coordinación operativa",
+              ].map((item) => (
+                <li key={item}><i className="bi bi-check2" aria-hidden="true"></i>{item}</li>
+              ))}
+            </ul>
+          </div>
+          <figure>
+            <img src={kdsReal} alt="Pantalla real del módulo de cocina KDS de Menly" loading="lazy" />
+            <figcaption>Captura del módulo KDS actual. La disponibilidad depende de los permisos vigentes del establecimiento.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section className="saber-section saber-intelligence-section" id="inteligencia-comercial">
+        <div className="saber-section__heading saber-section__heading--center">
+          <span className="saber-kicker">Exclusivo Full Pro</span>
+          <h2>Transforma tus pedidos en decisiones inteligentes</h2>
+          <p>
+            Menly analiza el comportamiento de compra para ayudarte a descubrir oportunidades comerciales y conocer mejor a tus clientes.
+          </p>
+        </div>
+        <div className="saber-intelligence-grid">
+          <article>
+            <i className="bi bi-basket2" aria-hidden="true"></i>
+            <h3>Recomendaciones inteligentes</h3>
+            <p>Menly analiza los patrones de compra de cada establecimiento para sugerir productos complementarios directamente desde el carrito.</p>
+          </article>
+          <article>
+            <i className="bi bi-people" aria-hidden="true"></i>
+            <h3>Segmentación de clientes</h3>
+            <p>Identifica diferentes grupos de clientes según su frecuencia de compra, gasto y última compra, facilitando la planificación de promociones y estrategias comerciales.</p>
+          </article>
+        </div>
+        <p className="saber-intelligence-disclaimer">
+          La disponibilidad y calidad de los resultados dependen de la cantidad y calidad del historial de compras de cada establecimiento.
+        </p>
+        <button type="button" className="saber-primary-btn" onClick={() => scrollToSection("planes")}>
+          Conocer Full Pro
+        </button>
       </section>
 
       <section className="saber-section saber-plans-section" id="planes">
@@ -487,7 +637,7 @@ export default function SaberMas() {
                 <p>{plan.texto}</p>
                 <div className="saber-plan-price">
                   <span>{plan.precio}</span>
-                  <small>/mes</small>
+                  {!plan.precio.startsWith("Consultar") && <small>/mes</small>}
                 </div>
               </div>
               <ul>
@@ -498,16 +648,12 @@ export default function SaberMas() {
                   </li>
                 ))}
               </ul>
-              <button type="button" className="saber-primary-btn" onClick={abrirPlan}>
-                {plan.destacado ? "Solicitar demo" : "Consultar plan"}
-              </button>
+              <a className="saber-primary-btn" href={plan.url} target="_blank" rel="noreferrer">
+                Consultar plan
+              </a>
             </article>
           ))}
         </div>
-
-        <p className="saber-plan-note">
-          Sin contratos de permanencia. Puedes cambiar de plan cuando quieras.
-        </p>
       </section>
 
       <section className="saber-section saber-web-design" id="diseno-web">
@@ -632,7 +778,7 @@ export default function SaberMas() {
           ))}
         </div>
 
-        <div className="saber-faq-block">
+        <div className="saber-faq-block" id="preguntas-frecuentes">
           <div className="saber-section__heading saber-section__heading--center">
             <span className="saber-kicker">Dudas frecuentes</span>
             <h2>Preguntas frecuentes</h2>
@@ -663,23 +809,6 @@ export default function SaberMas() {
           </div>
         </div>
 
-        <div className="saber-resource-block">
-          <div className="saber-section__heading saber-section__heading--center">
-            <span className="saber-kicker">Recursos</span>
-            <h2>Recursos para ayudarte a crecer</h2>
-          </div>
-
-          <div className="saber-resource-grid">
-            {recursos.map((recurso) => (
-              <article className="saber-resource-card" key={recurso.titulo}>
-                <i className={`bi ${recurso.icono}`} aria-hidden="true"></i>
-                <h3>{recurso.titulo}</h3>
-                <p>{recurso.texto}</p>
-                <button type="button">Ver recurso</button>
-              </article>
-            ))}
-          </div>
-        </div>
       </section>
 
       <section className="saber-contact-cta" id="contacto">
@@ -687,8 +816,7 @@ export default function SaberMas() {
           <span className="saber-kicker">Contacto</span>
           <h2>¿Listo para digitalizar tu negocio?</h2>
           <p>
-            Solicita una demostración gratuita por 30 dias y descubre cómo Menly puede ayudarte a
-            gestionar tu restaurante de forma más simple.
+            Solicita una demostración y descubre cómo Menly puede ayudarte a gestionar tu restaurante de forma más simple.
           </p>
         </div>
 
@@ -708,22 +836,25 @@ export default function SaberMas() {
           <div>
             <strong>Menly</strong>
             <p>© 2026 Menly. Todos los derechos reservados.</p>
+            <small>Software para negocios gastronómicos.</small>
           </div>
         </div>
 
-        <nav className="saber-footer__links" aria-label="Navegación de pie de página">
-          {footerLinks.map(([label, sectionId]) => (
-            <button type="button" key={sectionId} onClick={() => scrollToSection(sectionId)}>
-              {label}
-            </button>
-          ))}
-        </nav>
-
-        <div className="saber-footer__social" aria-label="Redes sociales">
-          {socialLinks.map(([label, icon, href]) => (
-            <a key={label} href={href} aria-label={label}>
-              <i className={`bi ${icon}`} aria-hidden="true"></i>
-            </a>
+        <div className="saber-footer__groups">
+          {footerGroups.map((group) => (
+            <nav key={group.title} aria-label={group.title}>
+              <strong>{group.title}</strong>
+              {group.links.map(([label, href]) => (
+                <a
+                  key={href}
+                  href={href}
+                  target={href.startsWith("http") ? "_blank" : undefined}
+                  rel={href.startsWith("http") ? "noreferrer" : undefined}
+                >
+                  {label}
+                </a>
+              ))}
+            </nav>
           ))}
         </div>
       </footer>

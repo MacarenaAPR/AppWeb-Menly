@@ -1,4 +1,4 @@
-export default function ReservaForm({ onSubmit, enviando, mensaje, error }) {
+export default function ReservaForm({ onSubmit, enviando, mensaje, error, privacyUrl }) {
   return (
     <section className="reserva-section">
       <div className="reserva-card">
@@ -48,6 +48,11 @@ export default function ReservaForm({ onSubmit, enviando, mensaje, error }) {
           <label className="reserva-message-field">
             <span>Mensaje opcional</span>
             <textarea name="mensaje"></textarea>
+          </label>
+
+          <label className="legal-acknowledgement">
+            <input type="checkbox" name="acepta_privacidad" required />
+            <span>He leído la <a href={privacyUrl} target="_blank" rel="noreferrer">política de privacidad</a>. Mis datos se usarán para gestionar esta reserva.</span>
           </label>
 
           {mensaje && (

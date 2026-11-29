@@ -1,4 +1,4 @@
-from menu.models import Restaurante,Plan,Icono,ImagenRestaurante, Categoria, Producto, UsuarioRestaurante, BitacoraProducto,Reserva,HorarioAtencion,TurnoOperativo,MetodoPago,Mesa,SolicitudEspecial,Notificacion,PedidoWhatsApp,PedidoEspecial,PedidoManual,PedidoManualItem,PedidoPruebaImportado,RestaurantePedidoSecuencia,ActivacionCocina,SesionCocina,ReporteMetrica,EjecucionReportesMensuales,PushSubscription
+from menu.models import Restaurante,Plan,Icono,ImagenRestaurante, Categoria, Producto, UsuarioRestaurante, BitacoraProducto,Reserva,HorarioAtencion,TurnoOperativo,MetodoPago,Mesa,SolicitudEspecial,Notificacion,PedidoWhatsApp,PedidoEspecial,PedidoManual,PedidoManualItem,PedidoPruebaImportado,RestaurantePedidoSecuencia,ActivacionCocina,SesionCocina,ReporteMetrica,EjecucionReportesMensuales,PushSubscription,DocumentoLegal,RegistroConsentimiento,SolicitudDerechosDatos,EventoAuditoria
 from .forms import PedidoPruebaCSVImportForm, ProductoCSVImportForm
 from .admin_csv_importers import (
     CSVImportError,
@@ -1419,3 +1419,66 @@ class IconoAdmin(admin.ModelAdmin):
     list_display = ("id", "nombre", "clase_css")
     search_fields = ("nombre",)
     ordering = ("nombre",)
+
+
+@admin.register(DocumentoLegal)
+class DocumentoLegalAdmin(TenantAdminMixin, admin.ModelAdmin):
+    list_display = ("restaurante", "tipo", "version", "publicado", "vigente_desde")
+    list_filter = ("tipo", "publicado", "restaurante")
+    search_fields = ("restaurante__nombre_empresa", "titulo", "version")
+    readonly_fields = ("creado_por", "fecha_creacion", "fecha_actualizacion")
+
+    def get_readonly_fields(self, request, obj=None):
+        if obj and obj.publicado:
+            return tuple(field.name for field in DocumentoLegal._meta.fields)
+        return self.readonly_fields
+
+    def save_model(self, request, obj, form, change):
+        if not obj.creado_por_id:
+            obj.creado_por = request.user
+        if not request.user.is_superuser:
+            obj.restaurante = request.user.perfil_restaurante.restaurante
+        super().save_model(request, obj, form, change)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(RegistroConsentimiento)
+class RegistroConsentimientoAdmin(TenantAdminMixin, admin.ModelAdmin):
+    list_display = ("restaurante", "finalidad", "base_juridica", "otorgado", "fecha")
+    list_filter = ("finalidad", "base_juridica", "otorgado", "restaurante")
+    readonly_fields = [field.name for field in RegistroConsentimiento._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SolicitudDerechosDatos)
+class SolicitudDerechosDatosAdmin(TenantAdminMixin, admin.ModelAdmin):
+    list_display = ("restaurante", "tipo", "email", "estado", "fecha_creacion", "plazo_respuesta_en")
+    list_filter = ("tipo", "estado", "restaurante")
+    search_fields = ("email", "identificador_referencia")
+    readonly_fields = ("token_verificacion_hash", "token_expira_en", "verificada_en", "fecha_creacion", "fecha_actualizacion")
+
+
+@admin.register(EventoAuditoria)
+class EventoAuditoriaAdmin(TenantAdminMixin, admin.ModelAdmin):
+    list_display = ("restaurante", "evento", "actor", "objeto_tipo", "objeto_id", "fecha")
+    list_filter = ("evento", "restaurante")
+    readonly_fields = [field.name for field in EventoAuditoria._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
