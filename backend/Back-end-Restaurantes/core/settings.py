@@ -17,9 +17,11 @@ import dj_database_url
 from pathlib import Path
 from dotenv import load_dotenv
 import os
+import ssl
 import sys
 from datetime import timedelta
 from corsheaders.defaults import default_headers
+from core.redis_security import validate_production_redis_url
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 IS_TESTING = "test" in sys.argv
@@ -283,15 +285,28 @@ PERMISSIONS_POLICY = (
 )
 
 REDIS_URL = config("REDIS_URL", default="")
+REDIS_ALLOW_RENDER_INTERNAL = _config_bool(
+    "REDIS_ALLOW_RENDER_INTERNAL",
+    default=False,
+)
+REDIS_RENDER_INTERNAL_HOSTS = config(
+    "REDIS_RENDER_INTERNAL_HOSTS",
+    default="",
+    cast=Csv(),
+)
 
 
 def _redis_cache_config(key_prefix):
+    connection_pool_kwargs = {"max_connections": 50}
+    if REDIS_URL.startswith("rediss://"):
+        connection_pool_kwargs["ssl_cert_reqs"] = ssl.CERT_REQUIRED
+
     return {
         "BACKEND": "django_redis.cache.RedisCache",
         "LOCATION": REDIS_URL,
         "OPTIONS": {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
-            "CONNECTION_POOL_KWARGS": {"max_connections": 50},
+            "CONNECTION_POOL_KWARGS": connection_pool_kwargs,
             "SOCKET_CONNECT_TIMEOUT": 2,
             "SOCKET_TIMEOUT": 2,
         },
@@ -535,8 +550,15 @@ if not DEBUG and not IS_TESTING:
     if not CSRF_TRUSTED_ORIGINS:
         raise RuntimeError("CSRF_TRUSTED_ORIGINS es obligatorio en produccion.")
 
-    if REDIS_URL and not REDIS_URL.startswith("rediss://"):
-        raise RuntimeError("REDIS_URL debe usar TLS (rediss://) en produccion.")
+    try:
+        validate_production_redis_url(
+            REDIS_URL,
+            running_on_render=_env_flag("RENDER"),
+            allow_render_internal=REDIS_ALLOW_RENDER_INTERNAL,
+            allowed_internal_hosts=REDIS_RENDER_INTERNAL_HOSTS,
+        )
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
 
     if not ADMIN_URL_PATH:
         raise RuntimeError("ADMIN_URL_PATH no puede estar vacio.")
