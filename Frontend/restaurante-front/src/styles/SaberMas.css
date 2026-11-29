@@ -25,7 +25,7 @@
     radial-gradient(circle at 12% 8%, rgba(7, 70, 36, 0.62), transparent 28%),
     radial-gradient(circle at 88% 0%, rgba(248, 118, 29, 0.22), transparent 30%),
     linear-gradient(180deg, var(--saber-dark-1), var(--saber-dark-2));
-  font-family: "Inter", sans-serif;
+  font-family: "Inter", Arial, sans-serif;
   overflow-x: hidden;
 }
 

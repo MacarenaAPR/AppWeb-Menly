@@ -34,7 +34,7 @@
 #root{
     width: 100%;
     margin: 0;  
-    font-family:"Inter" !important;
+    font-family: "Inter", Arial, sans-serif !important;
 }
 .body-main{
     width: 100%;

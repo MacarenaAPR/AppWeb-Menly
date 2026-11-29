@@ -46,7 +46,7 @@
     background: #0D1218;
     color: #F06B0C;
     text-align: center;
-    font-family: Inter;
+    font-family: Inter, Arial, sans-serif;
     font-size: 16px;
     font-style: normal;
     font-weight: 700;
@@ -209,7 +209,7 @@
 }
 .card h5{
     color: #FFF;
-    font-family: Inter;
+    font-family: Inter, Arial, sans-serif;
     font-size: 18px;
     font-style: normal;
     font-weight: 700;
@@ -218,7 +218,7 @@
 }
 .card p{
     color: #898989;
-    font-family: Inter;
+    font-family: Inter, Arial, sans-serif;
     font-size: 12px;
     font-style: normal;
     font-weight: 700;
@@ -227,7 +227,7 @@
 }
 .card h4{
     color: #F8761D;
-    font-family: Inter;
+    font-family: Inter, Arial, sans-serif;
     font-size: 20px;
     font-style: normal;
     font-weight: 700;
@@ -257,7 +257,7 @@
 }
 .form-check-label{
     color: #FFF;
-    font-family: Inter;
+    font-family: Inter, Arial, sans-serif;
     font-size: 14px;
     font-style: normal;
     font-weight: 700;
@@ -322,7 +322,7 @@
     border: 1.5px solid #1F2937;
     background: #0B0F13;
     color: #DADADA;
-    font-family: Inter;
+    font-family: Inter, Arial, sans-serif;
     font-size: 12px;
     font-style: normal;
     font-weight: 700;
