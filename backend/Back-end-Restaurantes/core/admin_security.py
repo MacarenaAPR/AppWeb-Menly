@@ -8,6 +8,7 @@ import unicodedata
 from django.conf import settings
 from django.core.cache import cache
 from django.http import HttpResponse, HttpResponseNotFound
+from django.utils import timezone
 
 
 logger = logging.getLogger("core.admin_security")
@@ -166,6 +167,23 @@ def _ip_is_allowed(ip_value):
     return _address_in_networks(address, networks)
 
 
+def _ip_restriction_is_enabled():
+    if getattr(settings, "ADMIN_IP_RESTRICTION_ENABLED", True):
+        return True
+
+    disabled_until = getattr(
+        settings,
+        "ADMIN_IP_RESTRICTION_DISABLED_UNTIL",
+        None,
+    )
+    if disabled_until is None:
+        # Production startup rejects this configuration. Outside production,
+        # keep the flag's documented behavior without weakening production.
+        return getattr(settings, "IS_PRODUCTION", False)
+
+    return timezone.now() >= disabled_until
+
+
 def _digest(value):
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
@@ -293,6 +311,37 @@ class AdminSecurityMiddleware:
 
     def __init__(self, get_response):
         self.get_response = get_response
+        self._last_restriction_state = None
+        self._log_restriction_state(_ip_restriction_is_enabled())
+
+    def _log_restriction_state(self, restriction_enabled):
+        if restriction_enabled == self._last_restriction_state:
+            return
+
+        self._last_restriction_state = restriction_enabled
+        configured_enabled = getattr(
+            settings,
+            "ADMIN_IP_RESTRICTION_ENABLED",
+            True,
+        )
+        if not restriction_enabled:
+            disabled_until = getattr(
+                settings,
+                "ADMIN_IP_RESTRICTION_DISABLED_UNTIL",
+                None,
+            )
+            logger.warning(
+                "SECURITY WARNING: Django Admin IP restriction is temporarily "
+                "disabled until=%s production=%s; authentication, CSRF and "
+                "login lockouts remain enabled",
+                disabled_until.isoformat() if disabled_until else "missing",
+                getattr(settings, "IS_PRODUCTION", False),
+            )
+        elif not configured_enabled:
+            logger.warning(
+                "Django Admin IP restriction has been automatically re-enabled "
+                "because the temporary exception expired"
+            )
 
     def __call__(self, request):
         prefix = _admin_prefix()
@@ -300,7 +349,9 @@ class AdminSecurityMiddleware:
             return self.get_response(request)
 
         ip_value = _client_ip(request)
-        if not _ip_is_allowed(ip_value):
+        restriction_enabled = _ip_restriction_is_enabled()
+        self._log_restriction_state(restriction_enabled)
+        if restriction_enabled and not _ip_is_allowed(ip_value):
             logger.warning(
                 "admin_access_denied ip=%s path=%s",
                 _mask_ip(ip_value),

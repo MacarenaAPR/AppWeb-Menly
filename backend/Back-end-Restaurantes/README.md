@@ -166,6 +166,19 @@ habilitan la lectura segura del encabezado y nunca conceden acceso al Admin.
 Mantenga `REMOTE_ADDR` cuando no exista un proxy confiable. El diagnostico
 enmascarado puede habilitarse temporalmente con `ADMIN_IP_DIAGNOSTICS=true` y
 esta desactivado por defecto.
+
+`ADMIN_IP_RESTRICTION_ENABLED` controla exclusivamente la comprobacion de la
+allowlist del Django Admin y su valor predeterminado es `True`. Una excepcion
+temporal en produccion requiere establecerlo en `False` junto con
+`ADMIN_IP_RESTRICTION_DISABLED_UNTIL` en formato ISO 8601 con zona horaria. La
+fecha debe ser futura y no puede superar 24 horas desde el arranque. Al vencer,
+la allowlist vuelve a aplicarse automaticamente aunque el flag siga en `False`.
+Si el servicio reinicia despues del vencimiento, arranca con la allowlist activa
+en lugar de afectar la disponibilidad de la API publica.
+`ADMIN_ALLOWED_NETWORKS` debe conservarse para que la reactivacion sea segura.
+La excepcion no desactiva sesiones, autenticacion, permisos, CSRF ni los limites
+de intentos del login, y genera una advertencia de seguridad en los logs.
+
 El login usa limites independientes para la combinacion IP+usuario, la cuenta
 y la IP. Los valores predeterminados son 5 fallos por combinacion, 15 por
 cuenta y 50 por IP. Las ventanas y duraciones se configuran con las variables

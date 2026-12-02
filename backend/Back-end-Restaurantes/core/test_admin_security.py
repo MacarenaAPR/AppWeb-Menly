@@ -1,4 +1,5 @@
 import time
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -10,6 +11,8 @@ from core.admin_security import _digest, _scope_identifiers
 
 ADMIN_SECURITY_SETTINGS = {
     "ADMIN_URL_PATH": "admin",
+    "ADMIN_IP_RESTRICTION_ENABLED": True,
+    "ADMIN_IP_RESTRICTION_DISABLED_UNTIL": None,
     "ADMIN_ALLOWED_NETWORKS": ["127.0.0.1/32"],
     "ADMIN_CLIENT_IP_HEADER": "REMOTE_ADDR",
     "ADMIN_TRUSTED_PROXY_NETWORKS": [],
@@ -223,6 +226,75 @@ class AdminSecurityTests(TestCase):
 
         self.assertEqual(response.status_code, 404)
         self.assertIn("admin_access_denied", " ".join(logs.output))
+
+    @override_settings(
+        ADMIN_IP_RESTRICTION_ENABLED=False,
+        ADMIN_IP_RESTRICTION_DISABLED_UNTIL=datetime(
+            2099, 1, 1, tzinfo=timezone.utc
+        ),
+        ADMIN_ALLOWED_NETWORKS=["10.0.0.0/8"],
+        IS_PRODUCTION=True,
+    )
+    def test_excepcion_temporal_permite_llegar_al_login_fuera_de_allowlist(self):
+        with self.assertLogs("core.admin_security", level="WARNING") as logs:
+            response = self.client.get(
+                "/admin/",
+                REMOTE_ADDR="198.51.100.20",
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("temporarily disabled", " ".join(logs.output))
+
+    @override_settings(
+        ADMIN_IP_RESTRICTION_ENABLED=False,
+        ADMIN_IP_RESTRICTION_DISABLED_UNTIL=None,
+        ADMIN_ALLOWED_NETWORKS=["10.0.0.0/8"],
+        IS_PRODUCTION=False,
+    )
+    def test_false_suspende_restriccion_sin_expiracion_fuera_de_produccion(self):
+        response = self.client.get(
+            "/admin/",
+            REMOTE_ADDR="198.51.100.20",
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+    @override_settings(
+        ADMIN_IP_RESTRICTION_ENABLED=False,
+        ADMIN_IP_RESTRICTION_DISABLED_UNTIL=datetime(
+            2000, 1, 1, tzinfo=timezone.utc
+        ),
+        ADMIN_ALLOWED_NETWORKS=["10.0.0.0/8"],
+        IS_PRODUCTION=True,
+    )
+    def test_excepcion_vencida_reactiva_automaticamente_la_allowlist(self):
+        response = self.client.get(
+            "/admin/",
+            REMOTE_ADDR="198.51.100.20",
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    @override_settings(
+        ADMIN_IP_RESTRICTION_ENABLED=False,
+        ADMIN_IP_RESTRICTION_DISABLED_UNTIL=datetime(
+            2099, 1, 1, tzinfo=timezone.utc
+        ),
+        ADMIN_ALLOWED_NETWORKS=["10.0.0.0/8"],
+        ADMIN_LOGIN_PAIR_MAX_FAILURES=2,
+        ADMIN_LOGIN_ACCOUNT_MAX_FAILURES=20,
+        ADMIN_LOGIN_IP_MAX_FAILURES=20,
+        IS_PRODUCTION=True,
+    )
+    def test_excepcion_conserva_bloqueo_de_login_y_deteccion_de_ip(self):
+        self.assertEqual(
+            self._login("incorrecta-1", ip="198.51.100.20").status_code,
+            200,
+        )
+        response = self._login("incorrecta-2", ip="198.51.100.20")
+
+        self.assertEqual(response.status_code, 429)
+        self.assertGreaterEqual(int(response["Retry-After"]), 1)
 
     @override_settings(
         ADMIN_CLIENT_IP_HEADER="HTTP_X_FORWARDED_FOR",

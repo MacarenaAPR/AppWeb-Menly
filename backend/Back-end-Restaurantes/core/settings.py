@@ -19,7 +19,7 @@ from dotenv import load_dotenv
 import os
 import ssl
 import sys
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as datetime_timezone
 from corsheaders.defaults import default_headers
 from core.redis_security import validate_production_redis_url
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -47,6 +47,25 @@ def _config_bool(name, default=False):
         return False
 
     raise ValueError(f"Invalid boolean value for {name}: {value}")
+
+
+def _config_optional_datetime(name):
+    value = str(config(name, default="") or "").strip()
+    if not value:
+        return None
+
+    normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError as exc:
+        raise ValueError(
+            f"Invalid ISO 8601 datetime value for {name}: {value}"
+        ) from exc
+
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError(f"{name} must include a timezone offset")
+
+    return parsed.astimezone(datetime_timezone.utc)
 
 
 ENVIRONMENT = config("ENVIRONMENT", default=os.getenv("DJANGO_ENV", "development")).lower()
@@ -210,6 +229,14 @@ ADMIN_COOKIE_DOMAIN = config("ADMIN_COOKIE_DOMAIN", default="") or None
 ADMIN_REFRESH_COOKIE_NAME = "menly_admin_refresh"
 ADMIN_REMEMBER_COOKIE_NAME = "menly_admin_remember"
 ADMIN_URL_PATH = config("ADMIN_URL_PATH", default="admin").strip("/")
+ADMIN_IP_RESTRICTION_ENABLED = _config_bool(
+    "ADMIN_IP_RESTRICTION_ENABLED",
+    default=True,
+)
+ADMIN_IP_RESTRICTION_DISABLED_UNTIL = _config_optional_datetime(
+    "ADMIN_IP_RESTRICTION_DISABLED_UNTIL"
+)
+ADMIN_IP_RESTRICTION_MAX_DISABLE_HOURS = 24
 ADMIN_ALLOWED_NETWORKS = config("ADMIN_ALLOWED_NETWORKS", default="", cast=Csv())
 ADMIN_CLIENT_IP_HEADER = config(
     "ADMIN_CLIENT_IP_HEADER", default="REMOTE_ADDR"
@@ -563,6 +590,25 @@ if not DEBUG and not IS_TESTING:
 
     if not ADMIN_URL_PATH:
         raise RuntimeError("ADMIN_URL_PATH no puede estar vacio.")
+
+    if not ADMIN_IP_RESTRICTION_ENABLED:
+        if ADMIN_IP_RESTRICTION_DISABLED_UNTIL is None:
+            raise RuntimeError(
+                "ADMIN_IP_RESTRICTION_DISABLED_UNTIL es obligatorio al "
+                "desactivar temporalmente la restriccion IP del Admin."
+            )
+
+        now_utc = datetime.now(datetime_timezone.utc)
+        if ADMIN_IP_RESTRICTION_DISABLED_UNTIL > now_utc:
+            maximum_disabled_until = now_utc + timedelta(
+                hours=ADMIN_IP_RESTRICTION_MAX_DISABLE_HOURS
+            )
+            if ADMIN_IP_RESTRICTION_DISABLED_UNTIL > maximum_disabled_until:
+                raise RuntimeError(
+                    "La desactivacion temporal de la restriccion IP del Admin "
+                    f"no puede superar {ADMIN_IP_RESTRICTION_MAX_DISABLE_HOURS} "
+                    "horas."
+                )
 
     if ADMIN_CLIENT_IP_HEADER not in {"REMOTE_ADDR", "HTTP_X_FORWARDED_FOR"}:
         raise RuntimeError(
